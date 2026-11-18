@@ -1,35 +1,61 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using FrameShift.Core.FFmpeg;
+using FrameShift.Core.FFprobe;
 using FrameShift.Core.Helpers;
 
 namespace FrameShift.Core.Actions;
 
 public static class ConversionActionHelper
 {
-    internal static async Task<FfmpegRunResult> RunWithVideoCpuFallbackAsync(VideoConversionPlan plan,
+    internal static Task<FfmpegRunResult> RunWithVideoCpuFallbackAsync(VideoConversionPlan plan,
         Func<VideoConversionPlan> buildCpuPlan, Func<VideoConversionPlan, Task<FfmpegRunResult>> run,
         OutputOperation output, ActionRequest request)
+        => RunWithVideoCpuFallbackAsync(() => run(plan),
+            plan.VideoCodec == "h264_nvenc" ? () => run(buildCpuPlan()) : null, output, request);
+
+    internal static async Task<FfmpegRunResult> RunWithVideoCpuFallbackAsync(Func<Task<FfmpegRunResult>> run,
+        Func<Task<FfmpegRunResult>>? retryOnCpu, OutputOperation output, ActionRequest request)
     {
-        var result = await run(plan).ConfigureAwait(false);
-        if (result.ProcessTerminationConfirmed && !result.Canceled && result.ExitCode != 0 &&
-            plan.VideoCodec == "h264_nvenc")
+        var result = await run().ConfigureAwait(false);
+        if (result.ProcessTerminationConfirmed && !result.Canceled && result.ExitCode != 0 && retryOnCpu is not null)
         {
             request.Logger.Log($"NVENC video transform failed; retrying with CPU: {result.StandardError}");
             request.ProgressReporter?.ReportState("processing", L.Get("JoinVideosAction_GPU_encoding_was_unavailable_retryin_8ac764d9"));
             DeleteIfExists(output.WorkingPath);
-            result = await run(buildCpuPlan()).ConfigureAwait(false);
+            result = await retryOnCpu().ConfigureAwait(false);
         }
 
         if (!result.ProcessTerminationConfirmed)
             output.RetainForUnconfirmedProcess();
         return result;
     }
+
+    internal static bool IsFastH264NvencCompatible(MediaProbeResult probe)
+        => probe.VideoPixelFormat == "yuv420p" && !probe.IsHdrLikely && !probe.HasDisplayRotation &&
+            probe.VideoWidth % 2 == 0 && probe.VideoHeight % 2 == 0 &&
+            probe.VideoWidth >= 1280 && probe.VideoHeight >= 720;
+
+    internal static bool IsH264TranscodeWorthTryingOnNvenc(MediaProbeResult probe)
+    {
+        // Source bitrate per pixel per frame estimates the workload for the H.264 sources
+        // we benchmarked. Keep the existing path for lightweight or unknown inputs.
+        var pixelsPerFrame = (long)probe.VideoWidth * probe.VideoHeight;
+        return IsFastH264NvencCompatible(probe) && probe.VideoCodec == "h264" &&
+            probe.Streams.Count(stream => stream.CodecType == "video") == 1 &&
+            pixelsPerFrame >= 1920L * 1080 && probe.VideoFrameRate is > 0 &&
+            probe.VideoBitRate >= pixelsPerFrame * probe.VideoFrameRate.Value * 0.15;
+    }
+
+    internal static string[] FastH264NvencArguments(int quality)
+        => ["-preset", "p4", "-tune", "hq", "-rc", "vbr",
+            "-cq", quality.ToString(CultureInfo.InvariantCulture), "-b:v", "0", "-pix_fmt", "yuv420p", "-profile:v", "high"];
 
     internal static ActionExecutionResult CompleteOutput(
         Helpers.OutputOperation output, ActionRequest request, string actionName, CancellationToken cancellationToken)

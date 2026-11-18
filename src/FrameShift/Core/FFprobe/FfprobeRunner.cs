@@ -55,7 +55,7 @@ public sealed class FfprobeRunner
         CancellationToken cancellationToken,
         bool includeChapters = false)
     {
-        const string entries = "format=duration,start_time:stream=index,codec_type,codec_name,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,nb_frames,duration,start_time,sample_rate,channels,pix_fmt,color_space,color_transfer,color_primaries,color_range,profile,bits_per_raw_sample:stream_disposition=attached_pic:stream_tags=rotate:stream_side_data=rotation,side_data_type,max_luminance,max_content";
+        const string entries = "format=duration,start_time:stream=index,codec_type,codec_name,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,nb_frames,duration,start_time,sample_rate,channels,pix_fmt,color_space,color_transfer,color_primaries,color_range,profile,bits_per_raw_sample,bit_rate:stream_disposition=attached_pic:stream_tags=rotate:stream_side_data=rotation,side_data_type,max_luminance,max_content";
         var arguments = new[]
         {
             "-v", "error",
@@ -99,6 +99,7 @@ public sealed class FfprobeRunner
             double? videoPeakLuminanceNits = null;
             var videoProfile = default(string);
             int? videoBitDepth = null;
+            long? videoBitRate = null;
             var videoStartSeconds = 0d;
             var videoSampleAspectRatio = 1d;
 
@@ -169,6 +170,9 @@ public sealed class FfprobeRunner
                     }
                     videoProfile = GetStringValue(streamElement, "profile");
                     videoBitDepth = TryParseBitDepth(GetStringValue(streamElement, "bits_per_raw_sample"));
+                    if (long.TryParse(GetStringValue(streamElement, "bit_rate"), NumberStyles.Integer,
+                        CultureInfo.InvariantCulture, out var parsedVideoBitRate) && parsedVideoBitRate > 0)
+                        videoBitRate = parsedVideoBitRate;
                     rotationDegrees = TryGetRotationDegrees(streamElement);
 
                     if (streamElement.TryGetProperty("width", out var widthElement))
@@ -269,6 +273,7 @@ public sealed class FfprobeRunner
                 VideoPeakLuminanceNits = videoPeakLuminanceNits,
                 VideoProfile = videoProfile,
                 VideoBitDepth = videoBitDepth,
+                VideoBitRate = videoBitRate,
                 VideoStartSeconds = videoStartSeconds,
                 FormatStartSeconds = formatStartSeconds,
                 VideoSampleAspectRatio = videoSampleAspectRatio,

@@ -117,28 +117,39 @@ public sealed class CompressVideoAction : IFrameShiftAction
 
         try
         {
-            var arguments = BuildArguments(request.InputPath, outputPath, plan, probe.HasAudio);
-            var runResult = await _ffmpegRunner.RunAsync(
+            var useNvenc = plan.ProfileId == "balanced" && !plan.UseTargetSize && plan.VideoCodec == "libx264" &&
+                ConversionActionHelper.IsH264TranscodeWorthTryingOnNvenc(probe) &&
+                await _ffmpegRunner.IsEncoderAvailableAsync(ffmpegPath, "h264_nvenc", cancellationToken).ConfigureAwait(false);
+            var preferred = useNvenc
+                ? plan with
+                {
+                    ModeLabel = "NVENC",
+                    VideoCodec = "h264_nvenc",
+                    VideoArgs = ConversionActionHelper.FastH264NvencArguments(probe.VideoHeight >= 2160 ? 30 : 28)
+                }
+                : plan;
+            Task<FfmpegRunResult> RunAsync(VideoCompressionPlan attempt) => _ffmpegRunner.RunAsync(
                 ffmpegPath,
-                arguments,
+                BuildArguments(request.InputPath, outputPath, attempt, probe.HasAudio),
                 probe.Duration,
                 probe.EstimatedVideoFrameCount,
                 request.ProgressReporter,
                 request.InputPath,
                 Descriptor.DisplayName,
-                plan.ModeLabel,
-                cancellationToken).ConfigureAwait(false);
+                attempt.ModeLabel,
+                cancellationToken);
+
+            var runResult = await ConversionActionHelper.RunWithVideoCpuFallbackAsync(() => RunAsync(preferred),
+                useNvenc ? () => RunAsync(plan) : null, output, request).ConfigureAwait(false);
 
             if (runResult.Canceled)
             {
-                ConversionActionHelper.DeleteIfExists(outputPath);
                 request.ProgressReporter?.ReportState("canceled", L.Get("CompressVideoAction_Canceled_437433cc"));
                 return new ActionExecutionResult(false, MediaActionMessages.OperationCanceled(Descriptor.DisplayName), null, true, runResult.CancellationScope);
             }
 
-            if (runResult.ExitCode != 0)
+            if (!runResult.ProcessTerminationConfirmed || runResult.ExitCode != 0)
             {
-                ConversionActionHelper.DeleteIfExists(outputPath);
                 var failureMessage = ConversionActionHelper.GetFriendlyFfmpegError(runResult.StandardError, MediaActionMessages.FfmpegFailure("video"));
                 request.ProgressReporter?.ReportState("failed", failureMessage);
                 return new ActionExecutionResult(false, failureMessage, null, false);

@@ -198,11 +198,12 @@ public sealed class VideoLoopExporter(FfmpegRunner runner, FfprobeRunner probeRu
             (color.ConvertsToSdr ? "," + color.Filter : "") +
             (preview is null ? "" : $",scale={preview.Width}:{preview.Height}:flags=area,setsar=1") +
             (mode == VideoLoopMode.PingPong ? $",fps={Number(fps)}" : "")]);
-        if (compactNatural) args.AddRange(["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-bf", "0",
-            "-pix_fmt", probe.DisplayVideoWidth % 2 == 0 && probe.DisplayVideoHeight % 2 == 0 ? "yuv420p" : "yuv444p",
-            "-threads", "4", "-x264-params", "rc-lookahead=8:sync-lookahead=4", "-enc_time_base:v", "1:1000000",
-            "-video_track_timescale", "1000000", "-bsf:v", LastPacketDuration(bounds.DurationSeconds)]);
-        else args.AddRange(["-c:v", "ffv1", "-level", "3"]);
+        var encoderIndex = args.Count;
+        if (compactNatural)
+            args.AddRange(["-bf", "0", "-enc_time_base:v", "1:1000000", "-video_track_timescale", "1000000",
+                "-bsf:v", LastPacketDuration(bounds.DurationSeconds)]);
+        else
+            args.AddRange(["-c:v", "ffv1", "-level", "3"]);
         args.AddRange(["-fps_mode", "passthrough"]);
         if (keepAudio) args.AddRange(["-map", "0:a:0", "-af",
             $"atrim=start={Number(start)}:end={Number(end)},asetpts=PTS-{Number(start)}/TB," +
@@ -210,9 +211,37 @@ public sealed class VideoLoopExporter(FfmpegRunner runner, FfprobeRunner probeRu
         else args.Add("-an");
         color.AddOutputArguments(args);
         args.AddRange(["-map_metadata", "-1", "-sn", "-dn", "-t", Number(bounds.DurationSeconds), destination]);
+        if (compactNatural)
+        {
+            if (probe.VideoWidth >= 1920 && !color.ConvertsToSdr &&
+                ConversionActionHelper.IsFastH264NvencCompatible(probe) &&
+                await runner.IsEncoderAvailableAsync(executable, "h264_nvenc", token).ConfigureAwait(false))
+            {
+                var gpuArgs = new List<string>(args);
+                gpuArgs.InsertRange(encoderIndex, ["-c:v", "h264_nvenc", .. ConversionActionHelper.FastH264NvencArguments(29)]);
+                try
+                {
+                    await budget.RunAsync(runner, executable, gpuArgs, bounds.DurationSeconds, progress, token,
+                        executionMode: "NVENC").ConfigureAwait(false);
+                    return bounds.DurationSeconds;
+                }
+                catch (InvalidOperationException ex)
+                {
+                    // The budget surfaces process-stop and cancellation separately from FFmpeg exit failures.
+                    Logging.AppLogger.LogStatic($"Video Loop: NVENC cycle failed; retrying with libx264. {ex.Message}");
+                    ConversionActionHelper.DeleteIfExists(destination);
+                }
+            }
+
+            args.InsertRange(encoderIndex, ["-c:v", "libx264", "-preset", "medium", "-crf", "18",
+                "-pix_fmt", probe.DisplayVideoWidth % 2 == 0 && probe.DisplayVideoHeight % 2 == 0 ? "yuv420p" : "yuv444p",
+                "-threads", "4", "-x264-params", "rc-lookahead=8:sync-lookahead=4"]);
+            await budget.RunAsync(runner, executable, args, bounds.DurationSeconds, progress, token).ConfigureAwait(false);
+            return bounds.DurationSeconds;
+        }
+
         var timing = new VideoLoopTimingCollector(1);
-        await budget.RunAsync(runner, executable, args, bounds.DurationSeconds, progress, token, compactNatural ? null : timing.Observe).ConfigureAwait(false);
-        if (compactNatural) return bounds.DurationSeconds;
+        await budget.RunAsync(runner, executable, args, bounds.DurationSeconds, progress, token, timing.Observe).ConfigureAwait(false);
         if (timing.Timings.Count == 0) throw new InvalidOperationException(L.Get("Loop_NoLoopFrame"));
         // A short preview window may start between native frames. Preserve the hold
         // up to its exclusive end rather than stretching it back to the requested seek.

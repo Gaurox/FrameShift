@@ -156,6 +156,7 @@ public sealed class AddSubtitlesToVideoAction : IFrameShiftAction
         using var output = OutputOperation.ForFile(OutputPathHelper.GetOutputPath(request.InputPath, "_subtitled_burned", plan.TargetExtension));
         var outputPath = output.WorkingPath;
         AddSubtitlesToVideoPreparedSubtitleInput? preparedInput = null;
+        var cleanupSubtitleInput = true;
 
         request.Logger.Log($"Running '{Descriptor.Id}' on '{Path.GetFileName(request.InputPath)}'...");
         request.Logger.Log($"Burn subtitles plan: {plan.PipelineDescription}");
@@ -176,34 +177,37 @@ public sealed class AddSubtitlesToVideoAction : IFrameShiftAction
                 .ConfigureAwait(false);
             request.Logger.Log(preparedInput.PreparationSummary);
 
-            var arguments = BuildBurnArguments(
-                request.InputPath,
-                preparedInput.AssFilePath,
-                outputPath,
-                plan,
-                probe.HasAudio);
-            var result = await _ffmpegRunner.RunAsync(
+            var useNvenc = plan.VideoCodec == "libx264" &&
+                ConversionActionHelper.IsH264TranscodeWorthTryingOnNvenc(probe) &&
+                await _ffmpegRunner.IsEncoderAvailableAsync(ffmpegPath, "h264_nvenc", cancellationToken).ConfigureAwait(false);
+            var assFilePath = preparedInput.AssFilePath;
+            Task<FfmpegRunResult> RunAsync(AddSubtitlesToVideoBurnPlan attempt) => _ffmpegRunner.RunAsync(
                 ffmpegPath,
-                arguments,
+                BuildBurnArguments(request.InputPath, assFilePath, outputPath, attempt, probe.HasAudio),
                 probe.Duration,
                 probe.EstimatedVideoFrameCount,
                 request.ProgressReporter,
                 request.InputPath,
                 Descriptor.DisplayName,
-                "CPU",
-                plan.PipelineDescription,
-                cancellationToken).ConfigureAwait(false);
+                attempt.VideoCodec == "h264_nvenc" ? "NVENC" : "CPU",
+                attempt.PipelineDescription,
+                cancellationToken);
+
+            var preferred = useNvenc
+                ? plan with { VideoCodec = "h264_nvenc", VideoArgs = ConversionActionHelper.FastH264NvencArguments(probe.VideoHeight >= 2160 ? 27 : 23) }
+                : plan;
+            var result = await ConversionActionHelper.RunWithVideoCpuFallbackAsync(() => RunAsync(preferred),
+                useNvenc ? () => RunAsync(plan) : null, output, request).ConfigureAwait(false);
+            cleanupSubtitleInput = result.ProcessTerminationConfirmed;
 
             if (result.Canceled)
             {
-                ConversionActionHelper.DeleteIfExists(outputPath);
                 request.ProgressReporter?.ReportState("canceled", L.Get("AddSubtitlesToVideoAction_Canceled_437433cc"));
                 return new ActionExecutionResult(false, MediaActionMessages.OperationCanceled(Descriptor.DisplayName), null, true, result.CancellationScope);
             }
 
-            if (result.ExitCode != 0 || !File.Exists(outputPath))
+            if (!result.ProcessTerminationConfirmed || result.ExitCode != 0 || !File.Exists(outputPath))
             {
-                ConversionActionHelper.DeleteIfExists(outputPath);
                 var failureMessage = ConversionActionHelper.GetFriendlyFfmpegError(
                     result.StandardError,
                     MediaActionMessages.BurnSubtitlesToVideoFailed());
@@ -228,7 +232,8 @@ public sealed class AddSubtitlesToVideoAction : IFrameShiftAction
         }
         finally
         {
-            DeletePreparedSubtitleInput(preparedInput);
+            if (cleanupSubtitleInput)
+                DeletePreparedSubtitleInput(preparedInput);
         }
     }
 

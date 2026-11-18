@@ -94,12 +94,19 @@ public sealed class ChangeVideoSpeedAction : IFrameShiftAction
                 probe.FormatStartSeconds, probe.FormatStartSeconds + sourceDurationSeconds, settings.SpeedFactor,
                 cancellationToken).ConfigureAwait(false);
             var audioStreams = probe.Streams.Where(stream => stream.CodecType == "audio" && stream.Index >= 0).ToArray();
-            var result = await _ffmpegRunner.RunAsync(ffmpegPath, BuildArguments(request.InputPath, outputPath,
-                sourceExtension, settings, probe.FormatStartSeconds, audioStreams, probe.HasSubtitles, chaptersPath),
+            var useNvenc = sourceExtension is not (".webm" or ".avi") &&
+                ConversionActionHelper.IsH264TranscodeWorthTryingOnNvenc(probe) &&
+                await _ffmpegRunner.IsEncoderAvailableAsync(ffmpegPath, "h264_nvenc", cancellationToken).ConfigureAwait(false);
+            var nvencQuality = probe.VideoHeight >= 2160 ? 28 : 24;
+
+            Task<FfmpegRunResult> RunAsync(bool nvenc) => _ffmpegRunner.RunAsync(ffmpegPath,
+                BuildArguments(request.InputPath, outputPath, sourceExtension, settings, probe.FormatStartSeconds,
+                    audioStreams, probe.HasSubtitles, chaptersPath, nvenc ? nvencQuality : null),
                 TimeSpan.FromSeconds(targetDurationSeconds), request.ProgressReporter, request.InputPath,
-                Descriptor.DisplayName, "Video", cancellationToken).ConfigureAwait(false);
-            if (!result.ProcessTerminationConfirmed)
-                output.RetainForUnconfirmedProcess();
+                Descriptor.DisplayName, nvenc ? "NVENC" : "CPU", cancellationToken);
+
+            var result = await ConversionActionHelper.RunWithVideoCpuFallbackAsync(() => RunAsync(useNvenc),
+                useNvenc ? () => RunAsync(false) : null, output, request).ConfigureAwait(false);
 
             if (result.Canceled)
             {
@@ -139,7 +146,8 @@ public sealed class ChangeVideoSpeedAction : IFrameShiftAction
         double formatStartSeconds,
         IReadOnlyList<MediaStreamInfo> audioStreams,
         bool hasSubtitles,
-        string? chaptersPath)
+        string? chaptersPath,
+        int? nvencQuality)
     {
         List<string> args = [.. Prefix(), "-i", inputPath];
         if (chaptersPath is not null)
@@ -167,7 +175,7 @@ public sealed class ChangeVideoSpeedAction : IFrameShiftAction
         if (extension == ".mkv")
             args.AddRange(["-map", "0:t?", "-c:t", "copy"]);
 
-        var codecArgs = GetVideoCodecArgs(extension, audioStreams.Count != 0);
+        var codecArgs = GetVideoCodecArgs(extension, audioStreams.Count != 0, nvencQuality);
         args.AddRange(codecArgs);
         if (extension != ".avi")
             args.AddRange(["-fps_mode", "passthrough", "-enc_time_base:v", "filter"]);
@@ -198,7 +206,7 @@ public sealed class ChangeVideoSpeedAction : IFrameShiftAction
         return FormattableString.Invariant($"{fillGaps},asetrate={targetRate},aresample={sampleRate}{delayFilter},asetpts=N/SR/TB");
     }
 
-    private static IReadOnlyList<string> GetVideoCodecArgs(string extension, bool hasAudio)
+    private static IReadOnlyList<string> GetVideoCodecArgs(string extension, bool hasAudio, int? nvencQuality)
     {
         var args = new List<string>();
         switch (extension)
@@ -208,6 +216,9 @@ public sealed class ChangeVideoSpeedAction : IFrameShiftAction
                 break;
             case ".avi":
                 args.AddRange(["-c:v", "mpeg4", "-q:v", "3"]);
+                break;
+            case string when nvencQuality.HasValue:
+                args.AddRange(["-c:v", "h264_nvenc", .. ConversionActionHelper.FastH264NvencArguments(nvencQuality.Value)]);
                 break;
             default:
                 args.AddRange(["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p"]);

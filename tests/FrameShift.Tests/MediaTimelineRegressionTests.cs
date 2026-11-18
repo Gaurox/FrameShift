@@ -1,5 +1,6 @@
 using System.Text.Json;
 using FrameShift.Core.Actions;
+using FrameShift.Core.FFprobe;
 using FrameShift.Core.Logging;
 using Xunit;
 
@@ -8,11 +9,30 @@ namespace FrameShift.Tests;
 public sealed class MediaTimelineRegressionTests
 {
     [Fact]
+    public void FastNvencPreference_IsLimitedToDemandingSdrH264Sources()
+    {
+        var probe = new MediaProbeResult(
+            TimeSpan.FromSeconds(20), false, true, 1920, 1080, "h264", 25, 500, [], [],
+            [new MediaStreamInfo(0, "video", "h264")])
+        {
+            VideoPixelFormat = "yuv420p",
+            VideoBitRate = 11_000_000
+        };
+
+        Assert.True(ConversionActionHelper.IsH264TranscodeWorthTryingOnNvenc(probe));
+        Assert.False(ConversionActionHelper.IsH264TranscodeWorthTryingOnNvenc(probe with { VideoBitRate = 4_000_000 }));
+        Assert.False(ConversionActionHelper.IsH264TranscodeWorthTryingOnNvenc(probe with { VideoBitRate = null }));
+        Assert.False(ConversionActionHelper.IsH264TranscodeWorthTryingOnNvenc(probe with { VideoColorTransfer = "smpte2084" }));
+        Assert.False(ConversionActionHelper.IsH264TranscodeWorthTryingOnNvenc(probe with { VideoCodec = "hevc" }));
+    }
+
+    [Fact]
     public async Task SmallVideoTransforms_CompleteAtDimensionsRejectedByNvenc()
     {
         using var fixture = new VideoLoopExportFixture();
         var source = Path.Combine(fixture.Root, "petite vidéo #.mp4");
         await fixture.RunAsync(["-f", "lavfi", "-i", "testsrc2=s=96x64:r=25:d=1", "-c:v", "libx264", source]);
+        Assert.True((await fixture.ReadProbeAsync(source)).VideoBitRate > 0);
         var transforms = new (IFrameShiftAction Action, IReadOnlyDictionary<string, string> Options, int Width, int Height)[]
         {
             (new ResizeVideoAction(fixture.Runner, fixture.Prober, fixture.Tools), new ResizeSettings(64, 48).ToOptions(), 64, 48),

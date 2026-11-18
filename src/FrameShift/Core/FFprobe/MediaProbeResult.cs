@@ -45,6 +45,7 @@ public sealed record MediaProbeResult(
     public string? VideoProfile { get; init; }
 
     public int? VideoBitDepth { get; init; }
+    internal long? VideoBitRate { get; init; }
 
     public int DisplayVideoWidth => RequiresDisplayDimensionSwap ? VideoHeight : VideoWidth;
 
