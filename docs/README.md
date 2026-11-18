@@ -72,6 +72,7 @@ Les plans Main, Remove Object et Extract Frames conservent leur conception d'ori
 - [Create Subtitle File Notes](CREATE_SUBTITLES.md)
 - [RIFE Interpolation Notes](RIFE_INTERPOLATION_NOTES.md)
 - [Upscale Video Implementation](UPSCALE_VIDEO_PLAN.md)
+- [Accélération NVIDIA — recherches en cours (en pause)](NVIDIA_ACCELERATION_RESEARCH.md)
 
 ## Scope
 

@@ -4,6 +4,9 @@
 
 `Interpolate Video (RIFE)` is part of the active FrameShift surface in version `1.0.6`.
 
+The [NVIDIA research notes](NVIDIA_ACCELERATION_RESEARCH.md)
+record the CUDA and TensorRT benchmarks and the conditions for resuming the pilot.
+
 ## Scope
 
 This action is the local AI interpolation path:

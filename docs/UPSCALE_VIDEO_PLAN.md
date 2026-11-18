@@ -2,6 +2,9 @@
 
 Status: **implemented in FrameShift 1.14.0**, optimized in **1.15.0**.
 
+The [NVIDIA research notes](NVIDIA_ACCELERATION_RESEARCH.md#cuda-pour-les-actions-ia)
+link the Upscale Video CUDA pilot to the FFmpeg and RIFE investigations.
+
 ## User flow
 
 - Action: `upscale-video`
