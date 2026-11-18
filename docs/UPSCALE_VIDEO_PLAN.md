@@ -100,3 +100,25 @@ AnimeVideo v3 x2, and cancellation during the first inference. Measure long
 clips and both empty and populated caches before considering automatic
 selection. Extend the test to x3, x4 and Upscale Image once the x2 release path
 and CUDA → DirectML → CPU fallback have passed.
+
+### General v3 ×4 follow-up
+
+The follow-up used the catalogue-verified default General v3 model, the same
+RTX 5090 and ONNX Runtime 1.24.4 combination, and identical NVENC settings for
+both providers. A new process and an empty CUDA cache were used for each
+resolution. The warm figures are medians of three exports.
+
+| Source → output | First DirectML | Empty CUDA cache | Warm DirectML | Warm CUDA |
+|---|---:|---:|---:|---:|
+| 640×360 → 2560×1440, 48 frames | 3.61 s | 52.36 s | 2.83 s | 2.64 s |
+| 960×540 → 3840×2160, 36 frames | 4.36 s | 52.14 s | 4.25 s | 3.43 s |
+
+After restarting with a populated CUDA cache, the first 1440p export took
+2.92 s on DirectML and 3.08 s on CUDA. The first 4K export took 4.29 s and 3.86 s
+respectively. Both providers produced the requested dimensions and frame
+counts. Pairwise PSNR was 57.92 dB for 1440p and 53.34 dB for 4K.
+
+DirectML finished both exports after a missing CUDA DLL and after a real
+CUDA inference allocation failure. The prototype stopped its FFmpeg
+processes and removed the partial output before restarting on DirectML.
+Raw measurements and the local harness are under `scratch/cuda-general-v3/`.
