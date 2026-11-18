@@ -96,10 +96,31 @@ internal sealed class OutputOperation : IDisposable
         if (_disposed) return;
         _disposed = true;
         if (_retainWorkspace) return;
-        try { Directory.Delete(WorkspacePath, recursive: true); }
-        catch (DirectoryNotFoundException) { }
-        catch (IOException ex) { LogCleanupFailure($"Output workspace cleanup failed: {ex.Message}"); }
-        catch (UnauthorizedAccessException ex) { LogCleanupFailure($"Output workspace cleanup failed: {ex.Message}"); }
+
+        const int maxAttempts = 5;
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            try
+            {
+                Directory.Delete(WorkspacePath, recursive: true);
+                return;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt == maxAttempts)
+                {
+                    LogCleanupFailure($"Output workspace cleanup failed: {ex.Message}");
+                    return;
+                }
+
+                // Windows can briefly hold a partial output open after the media process exits.
+                Thread.Sleep(100);
+            }
+        }
     }
 
     [DllImport("kernel32.dll", EntryPoint = "CreateDirectoryW", CharSet = CharSet.Unicode, SetLastError = true)]

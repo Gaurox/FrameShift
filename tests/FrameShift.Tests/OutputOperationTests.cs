@@ -79,6 +79,28 @@ public sealed class OutputOperationTests : IDisposable
     }
 
     [Fact]
+    public async Task CancellationRetriesCleanupWhilePartialFileIsBrieflyLocked()
+    {
+        var desired = Path.Combine(_root, "résultat.mp4");
+        File.WriteAllText(desired, "sentinel");
+        using var output = OutputOperation.ForFile(desired);
+        using var writer = new FileStream(output.WorkingPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        writer.WriteByte(1);
+        Assert.Throws<OperationCanceledException>(() => output.Publish(new CancellationToken(true)));
+
+        var releaseWriter = Task.Run(async () =>
+        {
+            await Task.Delay(150);
+            writer.Dispose();
+        });
+        output.Dispose();
+        await releaseWriter;
+
+        Assert.False(Directory.Exists(output.WorkspacePath));
+        Assert.Equal("sentinel", File.ReadAllText(desired));
+    }
+
+    [Fact]
     public void PublishedDirectorySurvivesDisposeAndContainsOnlyPayload()
     {
         var desired = Path.Combine(_root, "frames");
