@@ -62,3 +62,41 @@ new action-specific folders.
 - MP4, MKV, WebM and AVI;
 - multi-file batch and Explorer picker.
 - optimized path validated on the default `rawvideo` pipeline, with automatic fallback kept for compatibility.
+
+## CUDA pilot (2026-11-18)
+
+The pilot used a GeForce RTX 5090 (driver 617.42), the catalogue-verified
+`realesr-animevideov3-x2` model and the existing rawvideo pipeline with the same
+NVENC settings for both providers. FrameShift's DirectML build of ONNX Runtime
+1.24.4 successfully registered the CUDA DLL from the Windows GPU package of the
+same version. CUDA 12 and cuDNN 9 libraries were supplied locally for the test.
+
+| Source and frame count | Output | DirectML | CUDA, warm cache | Time saved |
+|---|---|---:|---:|---:|
+| 640×360, 48 frames | 1280×720 | 1.53 s | 1.32 s | 14% |
+| 1280×720, 36 frames | 2560×1440 | 3.52 s | 2.87 s | 18% |
+
+Times are end-to-end medians of two warmed trials per provider. The first CUDA
+run with an empty cache took **49.29 s** for the 48-frame clip, compared with
+**1.69 s** for DirectML in the same process. After restarting with the populated
+cache, the first CUDA run took **1.74 s** for that clip and **2.79 s** for the
+720p clip. Both providers produced the expected dimensions and frame counts.
+Pairwise PSNR between the encoded outputs was approximately 56 dB.
+
+The prototype exercised fallback after a missing CUDA dependency and after a
+real inference allocation failure with the CUDA memory limit set to 8 MiB.
+Following the inference failure, both FFmpeg processes stopped, the partial
+output was removed, and a fresh DirectML attempt completed both clips.
+
+The tested provider was
+`runtimes/win-x64/native/onnxruntime_providers_cuda.dll` from the
+[Microsoft.ML.OnnxRuntime.Gpu.Windows 1.24.4 package](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime.Gpu.Windows/1.24.4).
+Its SHA-256 was `CE1C698CAE708FD4ED9AB36EDDF256213DF40779D0806D20F32132C5D422DA72`.
+Local harness and raw measurements are under `scratch/cuda-ai-pilot/`.
+
+The next qualification should cover an optional offline CUDA package with
+pinned versions and redistribution notices, an explicit CUDA choice for
+AnimeVideo v3 x2, and cancellation during the first inference. Measure long
+clips and both empty and populated caches before considering automatic
+selection. Extend the test to x3, x4 and Upscale Image once the x2 release path
+and CUDA → DirectML → CPU fallback have passed.
