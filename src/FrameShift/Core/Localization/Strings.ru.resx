@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
+  <data name="UpscaleVideoPickerForm_ExperimentalCuda" xml:space="preserve"><value>Использовать CUDA (экспериментально)</value></data>
+  <data name="UpscaleVideoSettings_InvalidDevice" xml:space="preserve"><value>Выберите directml или cuda для увеличения видео.</value></data>
+  <data name="UpscaleVideoSettings_UnsupportedCudaModel" xml:space="preserve"><value>Экспериментальный режим CUDA доступен для General v3 при 4× и AnimeVideo v3 при 2×.</value></data>
+  <data name="UpscaleVideoAction_CudaFallback" xml:space="preserve"><value>Ошибка обработки CUDA. Пробуем DirectML.</value></data>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
   </resheader>

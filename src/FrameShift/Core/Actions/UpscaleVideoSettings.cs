@@ -9,7 +9,8 @@ public sealed record UpscaleVideoSettings(
     string ModelId,
     int ScaleFactor = 4,
     int? TargetWidth = null,
-    int? TargetHeight = null)
+    int? TargetHeight = null,
+    bool PreferCuda = false)
 {
     internal UpscaleRequest Request => TargetWidth is int width && TargetHeight is int height
         ? new UpscaleRequest(TargetWidth: width, TargetHeight: height)
@@ -25,6 +26,8 @@ public sealed record UpscaleVideoSettings(
         {
             [ActionOptionKeys.UpscaleModel] = ModelId
         };
+        if (PreferCuda)
+            options[ActionOptionKeys.UpscaleDevice] = "cuda";
 
         if (TargetWidth is int width && TargetHeight is int height)
         {
@@ -43,6 +46,7 @@ public sealed record UpscaleVideoSettings(
         options is not null &&
         (options.ContainsKey(ActionOptionKeys.UpscaleModel) ||
          options.ContainsKey(ActionOptionKeys.UpscaleScale) ||
+         options.ContainsKey(ActionOptionKeys.UpscaleDevice) ||
          options.ContainsKey(ActionOptionKeys.UpscaleTargetWidth) ||
          options.ContainsKey(ActionOptionKeys.UpscaleTargetHeight));
 
@@ -61,6 +65,19 @@ public sealed record UpscaleVideoSettings(
             modelId = modelText.Trim();
         }
 
+        bool preferCuda = false;
+        if (options is not null && options.TryGetValue(ActionOptionKeys.UpscaleDevice, out var device))
+        {
+            switch (device?.Trim().ToLowerInvariant())
+            {
+                case "cuda": preferCuda = true; break;
+                case "directml": break;
+                default:
+                    errorMessage = L.Get("UpscaleVideoSettings_InvalidDevice");
+                    return false;
+            }
+        }
+
         string? widthText = null;
         string? heightText = null;
         bool hasWidth = options?.TryGetValue(ActionOptionKeys.UpscaleTargetWidth, out widthText) == true;
@@ -73,6 +90,12 @@ public sealed record UpscaleVideoSettings(
 
         if (hasWidth && hasHeight)
         {
+            if (preferCuda)
+            {
+                errorMessage = L.Get("UpscaleVideoSettings_UnsupportedCudaModel");
+                return false;
+            }
+
             if (!int.TryParse(widthText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var width) || width <= 0 ||
                 !int.TryParse(heightText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var height) || height <= 0)
             {
@@ -93,7 +116,17 @@ public sealed record UpscaleVideoSettings(
             return false;
         }
 
-        settings = new UpscaleVideoSettings(modelId, scale);
+        if (preferCuda && !SupportsExperimentalCuda(modelId, scale))
+        {
+            errorMessage = L.Get("UpscaleVideoSettings_UnsupportedCudaModel");
+            return false;
+        }
+
+        settings = new UpscaleVideoSettings(modelId, scale, PreferCuda: preferCuda);
         return true;
     }
+
+    internal static bool SupportsExperimentalCuda(string modelId, int scale) =>
+        (scale == 4 && string.Equals(modelId, "realesr-general-x4v3", StringComparison.OrdinalIgnoreCase)) ||
+        (scale == 2 && string.Equals(modelId, "realesr-animevideov3", StringComparison.OrdinalIgnoreCase));
 }

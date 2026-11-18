@@ -45,6 +45,29 @@ new action-specific folders.
 - Encoding: NVENC → CPU fallback; incompatible audio is transcoded.
 - Cancellation: FFmpeg termination, partial-output deletion and temporary-directory cleanup.
 
+## Experimental CUDA
+
+Use the **Use CUDA (experimental)** checkbox for **General v3 ×4** or
+**AnimeVideo v3 ×2**. The checkbox starts unchecked. DirectML remains the
+default, followed by CPU if DirectML fails.
+
+```text
+FrameShift.exe --action upscale-video --upscale-device cuda <video>
+FrameShift.exe --action upscale-video --upscale-model realesr-animevideov3 --upscale-scale 2 --upscale-device cuda <video>
+```
+
+The optional provider is loaded offline. Extract
+`runtimes/win-x64/native/onnxruntime_providers_cuda.dll` from the
+[Microsoft.ML.OnnxRuntime.Gpu.Windows 1.24.4 package](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime.Gpu.Windows/1.24.4)
+to `Tools\cuda\onnxruntime_providers_cuda.dll` next to `FrameShift.exe`.
+Provide the NVIDIA Windows x64 CUDA 12 and cuDNN 9 runtime libraries on the
+application's PATH. The regular installer continues to ship the DirectML
+runtime. An unavailable or mismatched CUDA provider falls back to DirectML,
+then CPU if needed. During inference, FrameShift retries the current frame on
+the next provider after recoverable device failures and reuses that session
+for subsequent frames. The first CUDA inference with an empty driver cache
+can take around 50 seconds on the tested system.
+
 ## Assets
 
 - `Assets/Icons/ai/upscale_video.ico`
@@ -94,12 +117,9 @@ The tested provider was
 Its SHA-256 was `CE1C698CAE708FD4ED9AB36EDDF256213DF40779D0806D20F32132C5D422DA72`.
 Local harness and raw measurements are under `scratch/cuda-ai-pilot/`.
 
-The next qualification should cover an optional offline CUDA package with
-pinned versions and redistribution notices, an explicit CUDA choice for
-AnimeVideo v3 x2, and cancellation during the first inference. Measure long
-clips and both empty and populated caches before considering automatic
-selection. Extend the test to x3, x4 and Upscale Image once the x2 release path
-and CUDA → DirectML → CPU fallback have passed.
+Release qualification still needs coverage of long clips and first-inference
+cancellation before automatic selection is considered. The experimental
+choice is limited to the two combinations measured here.
 
 ### General v3 ×4 follow-up
 

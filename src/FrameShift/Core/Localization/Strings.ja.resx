@@ -1,5 +1,9 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
+  <data name="UpscaleVideoPickerForm_ExperimentalCuda" xml:space="preserve"><value>CUDA を使用（試験的）</value></data>
+  <data name="UpscaleVideoSettings_InvalidDevice" xml:space="preserve"><value>動画のアップスケールに directml または cuda を選択してください。</value></data>
+  <data name="UpscaleVideoSettings_UnsupportedCudaModel" xml:space="preserve"><value>試験的な CUDA は General v3 の 4 倍と AnimeVideo v3 の 2 倍で利用できます。</value></data>
+  <data name="UpscaleVideoAction_CudaFallback" xml:space="preserve"><value>CUDA での処理に失敗しました。DirectML を試します。</value></data>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
   </resheader>

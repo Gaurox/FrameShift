@@ -43,7 +43,8 @@ internal sealed class UpscaleRawVideoPipeline
         IReadOnlyList<string> videoArgs,
         bool transcodeAudio,
         IProgress<(int Processed, int Total)>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool preferCuda = false)
     {
         if (probe.VideoFrameRate is null || probe.VideoFrameRate <= 0 || !probe.Duration.HasValue)
             throw new InvalidOperationException(L.Get("UpscaleRawVideoPipeline_Rawvideo_upscale_pipeline_requires_a_53809bfd"));
@@ -101,7 +102,7 @@ internal sealed class UpscaleRawVideoPipeline
             outputFrame = ArrayPool<byte>.Shared.Rent(outputFrameBytes);
 
             int sourceFrameCount = 0;
-            using var processor = new UpscaleFrameProcessor(model);
+            using var processor = new UpscaleFrameProcessor(model, preferCuda);
 
             while (await TryReadFrameAsync(
                 decoder.StandardOutput,

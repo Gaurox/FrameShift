@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using FrameShift.Core.AI;
 using FrameShift.Core.Helpers;
 using FrameShift.Core.Logging;
 using Microsoft.ML.OnnxRuntime;
@@ -28,6 +29,7 @@ internal sealed class UpscaleFrameProcessor : IDisposable
     private readonly UpscaleModelDefinition _definition;
     private readonly Action<int, string>? _beforeTileRun;
     private readonly Func<string, bool, (InferenceSession Session, string Provider)> _createSession;
+    private readonly Func<string, InferenceSession?> _createCudaSession;
     private readonly SemaphoreSlim _initGate = new(1, 1);
     private InferenceSession? _session;
     private DenseTensor<float>? _inputTensor;
@@ -36,22 +38,26 @@ internal sealed class UpscaleFrameProcessor : IDisposable
     private bool _sessionReady;
     private bool _sessionForcedCpu;
     private bool _runtimeForceCpu;
+    private bool _preferCuda;
     private int _bufferedInputWidth;
     private int _bufferedInputHeight;
     private (int Width, int Height, string Provider)? _successfulTileProfile;
     private int _successfulTileIndex;
 
-    public UpscaleFrameProcessor(UpscaleModelDefinition definition)
-        : this(definition, null, null)
+    public UpscaleFrameProcessor(UpscaleModelDefinition definition, bool preferCuda = false)
+        : this(definition, null, null, preferCuda)
     {
     }
 
     internal UpscaleFrameProcessor(UpscaleModelDefinition definition, Action<int, string>? beforeTileRun,
-        Func<string, bool, (InferenceSession Session, string Provider)>? createSession = null)
+        Func<string, bool, (InferenceSession Session, string Provider)>? createSession = null,
+        bool preferCuda = false, Func<string, InferenceSession?>? createCudaSession = null)
     {
         _definition = definition;
         _beforeTileRun = beforeTileRun;
         _createSession = createSession ?? ((path, forceCpu) => OnnxProviderHelper.CreateSessionPreferred(path, "UpscaleFrameProcessor", forceCpu));
+        _createCudaSession = createCudaSession ?? OnnxCudaProvider.TryCreateSession;
+        _preferCuda = preferCuda;
         _runtimeForceCpu = definition.ForceCpu;
     }
 
@@ -143,6 +149,17 @@ internal sealed class UpscaleFrameProcessor : IDisposable
                     continue;
                 }
 
+                if (_providerName == "CUDA" && ex is OnnxRuntimeException && !IsPermanentModelFailure(ex))
+                {
+                    AppLogger.LogStatic($"UpscaleFrameProcessor: CUDA inference failed, trying DirectML. {ex.Message}");
+                    progress?.Report(new UpscaleProgress(5, L.Get("UpscaleVideoAction_CudaFallback")));
+                    _preferCuda = false;
+                    ResetSession();
+                    EnsureSession(_runtimeForceCpu, progress, cancellationToken);
+                    tileIndex = PreferredTileIndex(sourceWidth, sourceHeight);
+                    continue;
+                }
+
                 bool dmlFailure = !_runtimeForceCpu && !IsPermanentModelFailure(ex) &&
                     string.Equals(_providerName, "DirectML", StringComparison.OrdinalIgnoreCase) &&
                     OnnxProviderHelper.IsLikelyDmlRuntimeFailure(ex);
@@ -188,7 +205,7 @@ internal sealed class UpscaleFrameProcessor : IDisposable
 
     internal static bool IsTileResourceFailure(Exception ex)
         => !IsPermanentModelFailure(ex) && (ex is OutOfMemoryException || ex is OnnxRuntimeException &&
-            new[] { "out of memory", "bad_alloc", "failed to allocate", "not enough memory", "memory allocation", "E_OUTOFMEMORY", "0x8007000e" }
+            new[] { "out of memory", "bad_alloc", "failed to allocate", "not enough memory", "memory allocation", "available memory", "E_OUTOFMEMORY", "0x8007000e" }
                 .Any(text => ex.Message.Contains(text, StringComparison.OrdinalIgnoreCase)));
 
     private static bool IsPermanentModelFailure(Exception ex)
@@ -312,11 +329,13 @@ internal sealed class UpscaleFrameProcessor : IDisposable
         var output = new Image<Rgba32>(sourceWidth * scale, sourceHeight * scale);
         try
         {
+            using var runOptions = new RunOptions();
+            using var registration = cancellationToken.Register(() => runOptions.Terminate = true);
             int done = 0;
             foreach (var tile in tiles)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                RunTileToOutput(tile, scale, output, fillTile);
+                RunTileToOutput(tile, scale, output, fillTile, runOptions);
                 done++;
                 int percent = 10 + (int)(80L * done / Math.Max(1, tiles.Count));
                 progress?.Report(new UpscaleProgress(
@@ -337,14 +356,15 @@ internal sealed class UpscaleFrameProcessor : IDisposable
         UpscaleTiler.TilePlan tile,
         int scale,
         Image<Rgba32> output,
-        FillTileDelegate fillTile)
+        FillTileDelegate fillTile,
+        RunOptions runOptions)
     {
         int padWidth = RoundUpToMultiple(tile.ReadW, _definition.WindowMultiple);
         int padHeight = RoundUpToMultiple(tile.ReadH, _definition.WindowMultiple);
         EnsureReusableInputBuffer(padWidth, padHeight);
         fillTile(tile, _inputTensor!, padWidth, padHeight);
 
-        using var results = _session!.Run(_reusableInputs!);
+        using var results = _session!.Run(_reusableInputs!, _session.OutputNames, runOptions);
         var outputTensor = results.First().AsTensor<float>();
         int sourceOffsetX = (tile.CoreX - tile.ReadX) * scale;
         int sourceOffsetY = (tile.CoreY - tile.ReadY) * scale;
@@ -395,7 +415,14 @@ internal sealed class UpscaleFrameProcessor : IDisposable
             progress?.Report(new UpscaleProgress(3, L.Get("UpscaleFrameProcessor_Loading_ONNX_model_559af544")));
             var modelPath = ModelLocator.GetModelPath(_definition);
             AppLogger.LogStatic($"UpscaleFrameProcessor: loading session. model={modelPath}, forceCpu={forceCpu}");
-            (_session, _providerName) = _createSession(modelPath, forceCpu);
+            var cudaSession = !forceCpu && _preferCuda ? _createCudaSession(modelPath) : null;
+            if (cudaSession is not null)
+                (_session, _providerName) = (cudaSession, "CUDA");
+            else
+            {
+                _preferCuda = false;
+                (_session, _providerName) = _createSession(modelPath, forceCpu);
+            }
             _sessionForcedCpu = forceCpu;
             _sessionReady = true;
             AppLogger.LogStatic($"UpscaleFrameProcessor: session ready. provider={_providerName}");

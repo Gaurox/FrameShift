@@ -187,7 +187,8 @@ public sealed class UpscaleVideoAction : IFrameShiftAction
                                 attempt.Plan.VideoArgs,
                                 attempt.TranscodeAudio,
                                 frameProgress,
-                                linkedCancellationSource.Token).ConfigureAwait(false);
+                                linkedCancellationSource.Token,
+                                settings.PreferCuda).ConfigureAwait(false);
 
                             request.Logger.Log(
                                 $"UpscaleVideoAction: rawvideo complete. sourceFrames={rawResult.SourceFrameCount}, outputFrames={rawResult.OutputFrameCount}, provider={rawResult.Provider}.");
@@ -283,7 +284,7 @@ public sealed class UpscaleVideoAction : IFrameShiftAction
             }
 
             VideoUpscaleResult upscaleResult;
-            using (var engine = new VideoUpscaleEngine(executionModel))
+            using (var engine = new VideoUpscaleEngine(executionModel, settings.PreferCuda))
             {
                 var frameProgress = new Progress<(int Processed, int Total)>(value =>
                 {

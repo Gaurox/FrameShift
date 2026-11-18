@@ -37,6 +37,44 @@ public sealed class UpscaleVideoSettingsTests
         Assert.Null(error);
         Assert.Equal("realesr-general-x4v3", settings!.ModelId);
         Assert.Equal(4, settings.ScaleFactor);
+        Assert.False(settings.PreferCuda);
+    }
+
+    [Theory]
+    [InlineData("realesr-general-x4v3", "4", true)]
+    [InlineData("realesr-animevideov3", "2", true)]
+    [InlineData("realesr-general-x4v3", "2", false)]
+    [InlineData("realesr-animevideov3", "3", false)]
+    [InlineData("realesrgan-x4plus-video", "4", false)]
+    public void ExperimentalCudaIsLimitedToQualifiedPresets(string model, string scale, bool expected)
+    {
+        var options = new Dictionary<string, string>
+        {
+            [ActionOptionKeys.UpscaleModel] = model,
+            [ActionOptionKeys.UpscaleScale] = scale,
+            [ActionOptionKeys.UpscaleDevice] = "CUDA"
+        };
+
+        Assert.Equal(expected, UpscaleVideoSettings.TryFromOptions(options, out var settings, out var error));
+        if (expected)
+        {
+            Assert.True(settings!.PreferCuda);
+            Assert.Equal("cuda", settings.ToOptions()[ActionOptionKeys.UpscaleDevice]);
+        }
+        else Assert.NotNull(error);
+    }
+
+    [Fact]
+    public void ExperimentalCudaRejectsCustomTargets()
+    {
+        var options = new Dictionary<string, string>
+        {
+            [ActionOptionKeys.UpscaleDevice] = "cuda",
+            [ActionOptionKeys.UpscaleTargetWidth] = "2560",
+            [ActionOptionKeys.UpscaleTargetHeight] = "1440"
+        };
+
+        Assert.False(UpscaleVideoSettings.TryFromOptions(options, out _, out _));
     }
 
     [Theory]

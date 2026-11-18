@@ -74,6 +74,29 @@ public sealed class UpscaleTileReuseTests : IDisposable
     }
 
     [Fact]
+    public void CudaFailureTriesDirectMlThenCpuAndKeepsTheWorkingSession()
+    {
+        var providers = new List<string>();
+        var cudaLoads = 0;
+        using var processor = new UpscaleFrameProcessor(Model(forceCpu: false), (_, provider) =>
+        {
+            providers.Add(provider);
+            if (provider != "CPU") throw NativeError("Fail", $"{provider} execution failed");
+        }, (path, forceCpu) => (CpuSession(path).Session, forceCpu ? "CPU" : "DirectML"),
+            preferCuda: true, createCudaSession: path =>
+            {
+                cudaLoads++;
+                return CpuSession(path).Session;
+            });
+        using var source = Source(8, 8);
+        using (var output = processor.Upscale(source, new(Factor: 2), null, CancellationToken.None))
+            AssertNearestPixels(source, output);
+        using (processor.Upscale(source, new(), null, CancellationToken.None)) { }
+        Assert.Equal(new[] { "CUDA", "DirectML", "CPU", "CPU" }, providers);
+        Assert.Equal(1, cudaLoads);
+    }
+
+    [Fact]
     public void ProviderChangeDuringSessionRecreationAlsoResetsTheChoice()
     {
         var loads = 0; var attempts = new List<(string, int)>();

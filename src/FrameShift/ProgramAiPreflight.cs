@@ -278,14 +278,21 @@ internal static partial class Program
         Dictionary<string, string> options,
         AppLogger logger)
     {
-        // Supplying the model explicitly is the headless override, matching Upscale Image.
-        if (options.ContainsKey(ActionOptionKeys.UpscaleModel))
+        // An explicit model or provider opts into headless operation.
+        if (options.ContainsKey(ActionOptionKeys.UpscaleModel) || options.ContainsKey(ActionOptionKeys.UpscaleDevice))
         {
-            options.TryGetValue(ActionOptionKeys.UpscaleModel, out var modelId);
+            var modelId = options.TryGetValue(ActionOptionKeys.UpscaleModel, out var modelOption)
+                ? modelOption : Upscale.UpscaleModelCatalog.GetDefaultVideo().Id;
             var model = Upscale.UpscaleModelCatalog.GetById(modelId);
             if (model is null || !model.RecommendedForVideo)
             {
                 ShowCliError(L.Format("ProgramAiPreflight_Unknown_or_unsupported_video_upscale_c91d95c3",modelId));
+                return false;
+            }
+
+            if (!UpscaleVideoSettings.TryFromOptions(options, out _, out var error))
+            {
+                ShowCliError(error ?? L.Get("UpscaleVideoAction_Invalid_Upscale_Video_settings_e918d007"));
                 return false;
             }
 
@@ -344,6 +351,8 @@ internal static partial class Program
                 return false;
 
             options[ActionOptionKeys.UpscaleModel] = picker.SelectedModelId!;
+            if (picker.PreferCuda)
+                options[ActionOptionKeys.UpscaleDevice] = "cuda";
             if (picker.SelectedScale is { } scale)
             {
                 options[ActionOptionKeys.UpscaleScale] = scale;

@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows.Forms;
+using FrameShift.Core.Actions;
 using FrameShift.Core.AI.Upscale;
 using FrameShift.Windows.Helpers;
 
@@ -32,6 +33,7 @@ public class UpscaleImagePickerForm : Form
     private readonly RadioButton _scale3;
     private readonly RadioButton _scale4;
     private readonly RadioButton _scaleCustom;
+    private readonly CheckBox? _cudaOption;
     private readonly TextBox _widthBox;
     private readonly TextBox _heightBox;
 
@@ -88,6 +90,8 @@ public class UpscaleImagePickerForm : Form
             FrameShiftUiFactory.CreateWrappingLabel(_allowCustom
                 ? L.Format("UpscaleImagePickerForm_Aspect_locked_to_the_source_Maximum__231a4253",_sourceWidth * 4,_sourceHeight * 4)
                 : L.Format("UpscaleImagePickerForm_Custom_size_needs_a_single_0_x2_x3_x_72071df1",(videoMode ? L.Get("UpscaleImagePickerForm_video_516f7651") : L.Get("UpscaleImagePickerForm_image_ad51d0c7"))))));
+        if (videoMode)
+            _cudaOption = new CheckBox { Name = "upscaleCuda", Text = L.Get("UpscaleVideoPickerForm_ExperimentalCuda"), AutoSize = true };
         _scale2.CheckedChanged += (_, _) => RefreshCustomEnabled();
         _scale3.CheckedChanged += (_, _) => RefreshCustomEnabled();
         _scale4.CheckedChanged += (_, _) => RefreshCustomEnabled();
@@ -104,7 +108,10 @@ public class UpscaleImagePickerForm : Form
         var status = FrameShiftUiFactory.CreateStatusMessage(videoMode
             ? L.Get("UpscaleImagePickerForm_The_upscaled_video_keeps_its_frame_r_c8990db8")
             : L.Get("UpscaleImagePickerForm_The_upscaled_image_is_saved_as_a_new_6002fd91"));
-        var root = FrameShiftDialogLayout.Create(header, FrameShiftUiFactory.CreateVerticalStack(modelSection, scaleSection),
+        var body = _cudaOption is null
+            ? FrameShiftUiFactory.CreateVerticalStack(modelSection, scaleSection)
+            : FrameShiftUiFactory.CreateVerticalStack(modelSection, scaleSection, _cudaOption);
+        var root = FrameShiftDialogLayout.Create(header, body,
             FrameShiftDialogLayout.CreateActions(cancelButton, upscaleButton), status);
         Controls.Add(root);
         Load += (_, _) => FrameShiftDialogLayout.FitInitialHeight(this, root);
@@ -112,6 +119,7 @@ public class UpscaleImagePickerForm : Form
     }
     /// <summary>The chosen model id, or null when the dialog was cancelled.</summary>
     public string? SelectedModelId => DialogResult == DialogResult.OK ? _selectedModelId : null;
+    internal bool PreferCuda => _cudaOption is { Enabled: true, Checked: true };
 
     /// <summary>Preset factor ("2", "3", "4") when a preset is chosen; null when custom size is chosen.</summary>
     public string? SelectedScale
@@ -160,6 +168,7 @@ public class UpscaleImagePickerForm : Form
 
     private void RefreshCustomEnabled()
     {
+        RefreshCudaOption();
         bool on = _scaleCustom.Checked && _allowCustom;
         _widthBox.Enabled = on;
         _heightBox.Enabled = on;
@@ -201,6 +210,15 @@ public class UpscaleImagePickerForm : Form
             (_videoMode ? UpscaleModelCatalog.GetDefaultVideo() : UpscaleModelCatalog.GetDefault());
         _selectedModelId = model.Id;
         _descriptionLabel.Text = model.Summary;
+        RefreshCudaOption();
+    }
+
+    private void RefreshCudaOption()
+    {
+        if (_cudaOption is null) return;
+        _cudaOption.Enabled = !_scaleCustom.Checked &&
+            UpscaleVideoSettings.SupportsExperimentalCuda(_selectedModelId, _scale2.Checked ? 2 : _scale4.Checked ? 4 : 3);
+        if (!_cudaOption.Enabled) _cudaOption.Checked = false;
     }
 
     private static int Round(double value) => Math.Max(1, (int)Math.Round(value));

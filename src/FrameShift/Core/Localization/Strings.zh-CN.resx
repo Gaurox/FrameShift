@@ -1,5 +1,9 @@
 <?xml version='1.0' encoding='utf-8'?>
 <root>
+  <data name="UpscaleVideoPickerForm_ExperimentalCuda" xml:space="preserve"><value>使用 CUDA（实验性）</value></data>
+  <data name="UpscaleVideoSettings_InvalidDevice" xml:space="preserve"><value>请选择 directml 或 cuda 作为视频放大引擎。</value></data>
+  <data name="UpscaleVideoSettings_UnsupportedCudaModel" xml:space="preserve"><value>实验性 CUDA 支持 General v3 的 4 倍放大和 AnimeVideo v3 的 2 倍放大。</value></data>
+  <data name="UpscaleVideoAction_CudaFallback" xml:space="preserve"><value>CUDA 处理失败。正在尝试 DirectML。</value></data>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
   </resheader>

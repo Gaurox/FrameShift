@@ -49,6 +49,7 @@ public static class ActionOptionKeys
     public const string BackgroundRemovalModel = "rmbg-model";
     public const string UpscaleModel = "upscale-model";
     public const string UpscaleScale = "upscale-scale";
+    public const string UpscaleDevice = "upscale-device";
     public const string UpscaleTargetWidth = "upscale-target-width";
     public const string UpscaleTargetHeight = "upscale-target-height";
     public const string UpscalePipeline = "upscale-pipeline";

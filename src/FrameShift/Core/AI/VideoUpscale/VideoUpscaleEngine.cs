@@ -17,9 +17,9 @@ internal sealed class VideoUpscaleEngine : IDisposable
 {
     private readonly UpscaleFrameProcessor _processor;
 
-    public VideoUpscaleEngine(UpscaleModelDefinition model)
+    public VideoUpscaleEngine(UpscaleModelDefinition model, bool preferCuda = false)
     {
-        _processor = new UpscaleFrameProcessor(model);
+        _processor = new UpscaleFrameProcessor(model, preferCuda);
     }
 
     public async Task<VideoUpscaleResult> ProcessAsync(

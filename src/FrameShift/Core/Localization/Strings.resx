@@ -6,6 +6,10 @@
   <resheader name="version">
     <value>2.0</value>
   </resheader>
+  <data name="UpscaleVideoPickerForm_ExperimentalCuda" xml:space="preserve"><value>Use CUDA (experimental)</value></data>
+  <data name="UpscaleVideoSettings_InvalidDevice" xml:space="preserve"><value>Choose directml or cuda for the Upscale Video device.</value></data>
+  <data name="UpscaleVideoSettings_UnsupportedCudaModel" xml:space="preserve"><value>Experimental CUDA is available for General v3 at 4× and AnimeVideo v3 at 2×.</value></data>
+  <data name="UpscaleVideoAction_CudaFallback" xml:space="preserve"><value>CUDA processing failed. Trying DirectML.</value></data>
   <data name="ActionCatalog_Add_subtitles_to_video_fcb5e679" xml:space="preserve">
     <value>Add subtitles to video</value>
   </data>

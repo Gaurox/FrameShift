@@ -247,6 +247,12 @@ internal static partial class Program
                 continue;
             }
 
+            if (string.Equals(token, "--upscale-device", StringComparison.OrdinalIgnoreCase) && index + 1 < args.Length)
+            {
+                options[ActionOptionKeys.UpscaleDevice] = args[++index];
+                continue;
+            }
+
             if (string.Equals(token, "--upscale-target", StringComparison.OrdinalIgnoreCase) && index + 1 < args.Length)
             {
                 var spec = args[++index];
