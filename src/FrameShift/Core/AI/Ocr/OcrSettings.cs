@@ -43,7 +43,11 @@ internal sealed record OcrSettings(string Model = "small", string Format = "txt"
         if (pageCount < 1)
             throw new InvalidDataException(L.Get("OcrSettings_The_PDF_contains_no_pages_9f46aba9"));
         if (string.IsNullOrWhiteSpace(Pages))
+        {
+            if (pageCount > 100_000)
+                throw new ArgumentException(L.Get("OcrSettings_Select_at_most_100_000_pages_per_ope_2d262954"));
             return Enumerable.Range(1, pageCount).ToArray();
+        }
         if (Pages.Length > 1024)
             throw new ArgumentException(L.Get("OcrSettings_The_page_selection_is_too_long_56bf7a7a"));
         var selected = new SortedSet<int>();
@@ -57,11 +61,12 @@ internal sealed record OcrSettings(string Model = "small", string Format = "txt"
                 throw new ArgumentException(L.Get("OcrSettings_Invalid_page_range_Use_a_range_such__cd9b8471"));
             if (first < 1 || last < first || last > pageCount)
                 throw new ArgumentException(L.Format("OcrSettings_Page_range_0_is_outside_this_documen_3b4622b1",token.Trim(),pageCount));
-            if ((long)last - first + selected.Count > 100_000)
+            if ((long)last - first + 1 > 100_000)
                 throw new ArgumentException(L.Get("OcrSettings_Select_at_most_100_000_pages_per_ope_2d262954"));
             for (var page = first;; page++)
             {
-                selected.Add(page);
+                if (selected.Add(page) && selected.Count > 100_000)
+                    throw new ArgumentException(L.Get("OcrSettings_Select_at_most_100_000_pages_per_ope_2d262954"));
                 if (page == last)
                     break;
             }

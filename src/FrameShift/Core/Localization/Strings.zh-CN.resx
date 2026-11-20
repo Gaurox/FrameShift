@@ -1085,7 +1085,7 @@
     <value>均衡</value>
   </data>
   <data name="CompressVideoForm_Best_effort_target_ebaf584f" xml:space="preserve">
-    <value>尽量接近目标大小</value>
+    <value>输出大小最多可超出目标 10%。</value>
   </data>
   <data name="CompressVideoForm_Cancel_998b9c48" xml:space="preserve">
     <value>取消</value>
@@ -6055,4 +6055,5 @@
   <data name="BalanceVolume_UnsupportedFormat" xml:space="preserve"><value>此文件格式不支持音量均衡。</value></data>
   <data name="BalanceVolume_Processing" xml:space="preserve"><value>正在均衡音量…</value></data>
   <data name="ExplorerMenu_balance_volume" xml:space="preserve"><value>均衡音量</value></data>
+<data name="Settings_ModelSaveFailed" xml:space="preserve"><value>无法保存模型文件夹。</value></data>
 </root>

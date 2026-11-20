@@ -99,8 +99,7 @@ public static class ImageConversionCatalog
         {
             "png" => normalizedProfileId switch
             {
-                "high" => ["-compression_level", "9"],
-                "small" => ["-compression_level", "3"],
+                "high" or "small" => ["-compression_level", "9"],
                 _ => ["-compression_level", "6"]
             },
             "jpg" => normalizedProfileId switch

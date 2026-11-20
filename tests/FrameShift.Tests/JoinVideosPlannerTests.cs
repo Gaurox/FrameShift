@@ -41,6 +41,15 @@ public sealed class JoinVideosPlannerTests
     }
 
     [Fact]
+    public void ExplicitBt709CanNormalizeAcrossBitDepths()
+    {
+        var tenBit = CreateProbe(pixelFormat: "yuv420p10le", colorTransfer: "bt709");
+        var eightBit = CreateProbe(width: 1280, colorTransfer: "bt709");
+        var plan = JoinVideosPlanner.BuildPlan([tenBit, eightBit], JoinVideosMode.Normalize);
+        Assert.Equal(JoinVideosPipeline.Normalize, plan.Pipeline);
+    }
+
+    [Fact]
     public void BuildPlan_MixedHdrAndSdr_RejectsInV1()
     {
         var hdr = CreateProbe(pixelFormat: "yuv420p10le", colorTransfer: "smpte2084");

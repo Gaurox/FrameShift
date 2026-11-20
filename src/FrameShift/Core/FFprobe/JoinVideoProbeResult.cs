@@ -94,6 +94,9 @@ public sealed record JoinVideoStreamInfo(
             var pixelFormat = Normalize(PixelFormat);
             var profile = Normalize(Profile);
 
+            if (transfer is "bt709" or "smpte170m" or "smpte240m" or "iec61966-2-1" or "gamma22" or "gamma28" or "bt470m" or "bt470bg" or "bt2020-10" or "bt2020-12")
+                return false;
+
             return transfer is "smpte2084" or "arib-std-b67" ||
                    primaries == "bt2020" ||
                    space is "bt2020nc" or "bt2020c" ||

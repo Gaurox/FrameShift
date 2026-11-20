@@ -1085,7 +1085,7 @@ Pasta de destino: {2}</value>
     <value>Equilibrado</value>
   </data>
   <data name="CompressVideoForm_Best_effort_target_ebaf584f" xml:space="preserve">
-    <value>Destino aproximado</value>
+    <value>O tamanho pode exceder a meta em até 10%.</value>
   </data>
   <data name="CompressVideoForm_Cancel_998b9c48" xml:space="preserve">
     <value>Cancelar</value>
@@ -6055,4 +6055,5 @@ Os arquivos WAV de saída são criados ao lado da origem com nomes únicos.</val
   <data name="BalanceVolume_UnsupportedFormat" xml:space="preserve"><value>Este formato não é compatível com o equilíbrio de volume.</value></data>
   <data name="BalanceVolume_Processing" xml:space="preserve"><value>Equilibrando o volume…</value></data>
   <data name="ExplorerMenu_balance_volume" xml:space="preserve"><value>Equilibrar volume</value></data>
+<data name="Settings_ModelSaveFailed" xml:space="preserve"><value>Não foi possível salvar a pasta dos modelos.</value></data>
 </root>

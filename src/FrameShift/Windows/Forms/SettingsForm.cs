@@ -163,7 +163,11 @@ public sealed class SettingsForm : Form
         }
 
         settings.ModelsDirectory = modelsDirectory;
-        settings.Save();
+        if (!settings.Save())
+        {
+            MessageBox.Show(this, L.Get("Settings_ModelSaveFailed"), "FrameShift", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
         AiModelStorage.InvalidateCache();
         _pathLabel.Text = modelsDirectory;
     }
@@ -172,7 +176,11 @@ public sealed class SettingsForm : Form
     {
         var settings = AiModelSettings.Load();
         settings.ModelsDirectory = null;
-        settings.Save();
+        if (!settings.Save())
+        {
+            MessageBox.Show(this, L.Get("Settings_ModelSaveFailed"), "FrameShift", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
         AiModelStorage.InvalidateCache();
         _pathLabel.Text = settings.GetEffectiveModelsDirectory();
     }

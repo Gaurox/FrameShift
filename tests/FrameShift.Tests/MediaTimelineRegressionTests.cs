@@ -51,6 +51,32 @@ public sealed class MediaTimelineRegressionTests
         Assert.Empty(Directory.GetDirectories(fixture.Root, ".frameshift-*"));
     }
 
+    [Fact]
+    public async Task GeometryEditsPreserveCaptionsAndFreeResizeUsesSquarePixels()
+    {
+        using var fixture = new VideoLoopExportFixture();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var captions = Path.Combine(fixture.Root, "été.srt");
+        await File.WriteAllTextAsync(captions, "1\n00:00:00,000 --> 00:00:00,800\nBonjour\n", deadline.Token);
+        await fixture.RunAsync(["-f", "lavfi", "-i", "testsrc2=s=96x64:r=25:d=1", "-i", captions,
+            "-c:v", "libx264", "-c:s", "srt", "-metadata:s:s:0", "language=fra", fixture.Source]);
+        var registry = ActionRegistry.CreateDefault();
+        foreach (var (id, options) in new[] {
+            ("resize-video", new ResizeSettings(64, 64).ToOptions()),
+            ("crop-video", new VideoCropSettings(8, 8, 64, 48).ToOptions()),
+            ("rotate-flip-video", new RotateFlipSettings(RotateAngle.Cw90, false, false).ToOptions()) })
+        {
+            Assert.True(registry.TryGet(id, out var action));
+            var path = await Execute(action, fixture.Source, options, deadline.Token);
+            var probe = await fixture.ReadProbeAsync(path);
+            Assert.Equal(new[] { "subrip" }, probe.SubtitleCodecs);
+            if (id == "resize-video") Assert.Equal(1d, probe.VideoSampleAspectRatio);
+            var text = await fixture.Runner.RunCaptureAsync(fixture.Tools.ResolveFfmpegPath(),
+                ["-v", "error", "-i", path, "-map", "0:s:0", "-f", "srt", "-"], deadline.Token);
+            Assert.Contains("Bonjour", text.StandardOutput);
+        }
+    }
+
     [Theory]
     [InlineData("cut")]
     [InlineData("speed-keep-pitch")]

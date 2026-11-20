@@ -25,7 +25,9 @@ internal sealed class OutputOperation : IDisposable
             if (error == 183 && attempt < 9) continue;
             throw new IOException(L.Get("OutputOperation_Cannot_create_output_workspace_2754d3cb"), new Win32Exception(error));
         }
-        WorkingPath = Path.Combine(WorkspacePath, directory ? "payload" : Path.GetFileName(_desiredPath));
+        var name = Path.GetFileName(_desiredPath);
+        // The image2 muxer expands percent patterns in output filenames.
+        WorkingPath = Path.Combine(WorkspacePath, directory ? "payload" : name.Replace('%', '_'));
     }
 
     public string WorkspacePath { get; }

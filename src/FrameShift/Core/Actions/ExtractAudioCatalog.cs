@@ -65,6 +65,8 @@ public static class ExtractAudioCatalog
             "mp3" => sourceCodec == "mp3"
                 ? new ExtractAudioPlan("mp3", ".mp3", "copy", [], true, "copy mp3 stream")
                 : new ExtractAudioPlan("mp3", ".mp3", "libmp3lame", ["-b:a", "320k"], false, "encode mp3 320k"),
+            "wav" when sourceCodec.EndsWith("be", StringComparison.Ordinal) && IsWaveCopyCodec(sourceCodec[..^2] + "le") =>
+                new ExtractAudioPlan("wav", ".wav", sourceCodec[..^2] + "le", [], false, "convert PCM byte order"),
             "wav" => IsWaveCopyCodec(sourceCodec)
                 ? new ExtractAudioPlan("wav", ".wav", "copy", [], true, $"copy {sourceCodec} stream")
                 : new ExtractAudioPlan("wav", ".wav", "pcm_s16le", [], false, "encode pcm_s16le"),
@@ -83,7 +85,7 @@ public static class ExtractAudioCatalog
 
     private static bool IsWaveCopyCodec(string codec)
     {
-        return codec.StartsWith("pcm_", StringComparison.OrdinalIgnoreCase);
+        return codec is "pcm_s16le" or "pcm_s24le" or "pcm_s32le" or "pcm_f32le" or "pcm_f64le" or "pcm_u8" or "pcm_alaw" or "pcm_mulaw";
     }
 
     private static string NormalizeCodec(string codec)

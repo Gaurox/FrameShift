@@ -78,6 +78,12 @@ public sealed class RotateFlipVideoAction : IFrameShiftAction
         request.Logger.Log($"Running '{Descriptor.Id}' on '{Path.GetFileName(request.InputPath)}'...");
         request.ProgressReporter?.ReportState("processing", L.Format("RotateFlipVideoAction_Applying_transform_on_0_0abb80bf",plan.ModeLabel));
 
+        foreach (var warning in plan.Warnings)
+        {
+            request.Logger.Log(warning);
+            request.ProgressReporter?.ReportState("processing", warning);
+        }
+
         try
         {
             var result = await ConversionActionHelper.RunWithVideoCpuFallbackAsync(plan,
@@ -107,7 +113,7 @@ public sealed class RotateFlipVideoAction : IFrameShiftAction
                 return new ActionExecutionResult(false, failureMessage, null, false);
             }
 
-            return ConversionActionHelper.CompleteOutput(output, request, Descriptor.DisplayName, cancellationToken);
+            return ConversionActionHelper.CompleteVideoEdit(output, request, Descriptor.DisplayName, plan, cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -139,11 +145,9 @@ public sealed class RotateFlipVideoAction : IFrameShiftAction
             "-progress", "pipe:1",
             "-nostats",
             "-i", inputPath,
-            "-map", "0:v:0?",
-            "-map", "0:a?",
-            "-sn",
-            "-dn"
         };
+        args.AddRange(plan.MapArgs);
+        args.Add("-dn");
 
         var filter = settings.BuildFilterString();
         if (filter is not null)

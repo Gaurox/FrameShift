@@ -60,7 +60,14 @@ internal static partial class Program
                 return false;
             }
 
-            using var picker = new ResizeVideoForm(inputPaths[0], probe.VideoWidth, probe.VideoHeight);
+            // The resize filter produces square pixels, so lock proportions in display space.
+            var sar = probe.VideoSampleAspectRatio;
+            var squareWidth = double.IsFinite(sar) && sar > 0
+                ? (int)Math.Clamp(Math.Round(probe.VideoWidth * sar), 1, int.MaxValue)
+                : probe.VideoWidth;
+            var (width, height) = probe.RequiresDisplayDimensionSwap
+                ? (probe.VideoHeight, squareWidth) : (squareWidth, probe.VideoHeight);
+            using var picker = new ResizeVideoForm(inputPaths[0], width, height);
             if (picker.ShowDialog() != DialogResult.OK || picker.Selection is null)
             {
                 return false;
@@ -99,7 +106,8 @@ internal static partial class Program
         {
             if (!VideoCompressionCatalog.IsSupportedProfileId(profileId))
             {
-                ShowCliError(MediaActionMessages.UnsupportedCompressionProfile(profileId));
+                logger.Log(MediaActionMessages.UnsupportedCompressionProfile(profileId));
+                Console.Error.WriteLine(MediaActionMessages.UnsupportedCompressionProfile(profileId));
                 return false;
             }
 
@@ -171,7 +179,8 @@ internal static partial class Program
         {
             if (profileId is not (CompressAudioSettings.ProfileHigh or CompressAudioSettings.ProfileBalanced or CompressAudioSettings.ProfileSmall))
             {
-                ShowCliError(MediaActionMessages.UnsupportedCompressionProfile(profileId));
+                logger.Log(MediaActionMessages.UnsupportedCompressionProfile(profileId));
+                Console.Error.WriteLine(MediaActionMessages.UnsupportedCompressionProfile(profileId));
                 return false;
             }
 

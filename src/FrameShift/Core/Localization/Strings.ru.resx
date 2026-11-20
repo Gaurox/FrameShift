@@ -1085,7 +1085,7 @@
     <value>Сбалансированный</value>
   </data>
   <data name="CompressVideoForm_Best_effort_target_ebaf584f" xml:space="preserve">
-    <value>Приблизительный размер</value>
+    <value>Размер файла может превышать целевой не более чем на 10 %.</value>
   </data>
   <data name="CompressVideoForm_Cancel_998b9c48" xml:space="preserve">
     <value>Отмена</value>
@@ -6055,4 +6055,5 @@
   <data name="BalanceVolume_UnsupportedFormat" xml:space="preserve"><value>Этот формат не поддерживает выравнивание громкости.</value></data>
   <data name="BalanceVolume_Processing" xml:space="preserve"><value>Выравнивание громкости…</value></data>
   <data name="ExplorerMenu_balance_volume" xml:space="preserve"><value>Выровнять громкость</value></data>
+<data name="Settings_ModelSaveFailed" xml:space="preserve"><value>Не удалось сохранить папку моделей.</value></data>
 </root>

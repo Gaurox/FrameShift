@@ -86,6 +86,12 @@ public sealed class ResizeVideoAction : IFrameShiftAction
         request.Logger.Log($"Running '{Descriptor.Id}' on '{Path.GetFileName(request.InputPath)}'...");
         request.ProgressReporter?.ReportState("processing", L.Format("ResizeVideoAction_Preparing_video_resize_on_0_5e1b3397",plan.ModeLabel));
 
+        foreach (var warning in plan.Warnings)
+        {
+            request.Logger.Log(warning);
+            request.ProgressReporter?.ReportState("processing", warning);
+        }
+
         try
         {
             var runResult = await ConversionActionHelper.RunWithVideoCpuFallbackAsync(plan,
@@ -115,7 +121,7 @@ public sealed class ResizeVideoAction : IFrameShiftAction
                 return new ActionExecutionResult(false, failureMessage, null, false);
             }
 
-            return ConversionActionHelper.CompleteOutput(output, request, Descriptor.DisplayName, cancellationToken);
+            return ConversionActionHelper.CompleteVideoEdit(output, request, Descriptor.DisplayName, plan, cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -148,13 +154,13 @@ public sealed class ResizeVideoAction : IFrameShiftAction
             "-nostats",
             "-y",
             "-i", inputPath,
-            "-map", "0:v:0?",
-            "-map", "0:a?",
-            "-sn",
-            "-dn",
-            "-vf", $"scale={resize.Width}:{resize.Height}",
-            "-c:v", plan.VideoCodec
         };
+        args.AddRange(plan.MapArgs);
+        args.AddRange([
+            "-dn",
+            "-vf", $"scale={resize.Width}:{resize.Height},setsar=1",
+            "-c:v", plan.VideoCodec
+        ]);
 
         args.AddRange(plan.VideoArgs);
 
@@ -169,6 +175,7 @@ public sealed class ResizeVideoAction : IFrameShiftAction
             args.Add("-an");
         }
 
+        args.AddRange(plan.SubtitleCodecArgs);
         if (plan.GlobalArgs.Count > 0)
         {
             args.AddRange(plan.GlobalArgs);

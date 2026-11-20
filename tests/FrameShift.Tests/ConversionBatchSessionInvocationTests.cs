@@ -164,6 +164,21 @@ public sealed class ConversionBatchSessionInvocationTests
     }
 
     [Fact]
+    public async Task UnwritableFirstItemDoesNotStopNextItem()
+    {
+        var action = new RecordingAction((request, _) => request.InputPath == "first.item"
+            ? throw new IOException("Cannot create output workspace")
+            : Task.FromResult(new ActionExecutionResult(true, "Done.")));
+        using var session = CreateSession(out _, action);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        session.Initialize(["first.item", "second.item"], deadline.Token);
+        session.SetSharedOptions(new Dictionary<string, string>());
+        await session.StartProcessing(deadline.Token);
+        Assert.Equal(new[] { "first.item", "second.item" }, action.ExecutedPaths);
+        Assert.Equal(1, session.ExitCode);
+    }
+
+    [Fact]
     public void CancelAllRejectsALateInvocation()
     {
         using var session = CreateSession(out var definition, new RecordingAction());

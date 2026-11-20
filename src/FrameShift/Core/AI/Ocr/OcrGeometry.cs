@@ -95,7 +95,12 @@ internal static class OcrGeometry
 
     public static double Distance(OcrPoint a, OcrPoint b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
     private static double Cross(OcrPoint a, OcrPoint b, OcrPoint c) => (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
-    private static bool Inside(OcrPoint p, OcrPoint[] box) => Enumerable.Range(0, 4).All(i => Cross(box[i], box[(i + 1) % 4], p) >= -.01);
+    private static bool Inside(OcrPoint p, OcrPoint[] box)
+    {
+        for (var i = 0; i < 4; i++)
+            if (Cross(box[i], box[(i + 1) % 4], p) < -.01) return false;
+        return true;
+    }
     public static OcrPoint[] MinimumRectangle(IReadOnlyList<OcrPoint> points)
     {
         var sorted = points.Distinct().OrderBy(p => p.X).ThenBy(p => p.Y).ToArray();

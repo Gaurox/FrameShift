@@ -35,7 +35,15 @@ public sealed class AiModelSettings
             if (!File.Exists(ConfigFilePath))
                 return new AiModelSettings();
 
-            var json = File.ReadAllText(ConfigFilePath);
+            string json;
+            try { json = File.ReadAllText(ConfigFilePath, new System.Text.UTF8Encoding(false, true)); }
+            catch (System.Text.DecoderFallbackException)
+            {
+                // Older Inno installers wrote paths in the Windows ANSI code page.
+                var ansi = System.Text.CodePagesEncodingProvider.Instance.GetEncoding(0);
+                if (ansi is null) throw;
+                json = File.ReadAllText(ConfigFilePath, ansi);
+            }
             var settings = JsonSerializer.Deserialize<AiModelSettings>(json);
             return settings ?? new AiModelSettings();
         }
@@ -46,18 +54,26 @@ public sealed class AiModelSettings
         }
     }
 
-    public void Save()
+    public bool Save()
     {
         try
         {
             var configFilePath = ConfigFilePath;
             Directory.CreateDirectory(Path.GetDirectoryName(configFilePath)!);
             var json = JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(configFilePath, json);
+            var temporary = configFilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temporary, json);
+                File.Move(temporary, configFilePath, overwrite: true);
+                return true;
+            }
+            finally { File.Delete(temporary); }
         }
         catch (Exception ex)
         {
             AppLogger.LogStatic($"AiModelSettings.Save: failed to write settings. {ex.Message}");
+            return false;
         }
     }
 

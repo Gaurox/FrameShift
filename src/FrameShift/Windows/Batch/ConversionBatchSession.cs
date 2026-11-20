@@ -636,7 +636,16 @@ internal sealed class ConversionBatchSession : IDisposable
                     }
 
                     _currentInputPath = queueItem.InputPath;
-                    await ProcessQueuedPathAsync(queueItem, cancellationToken).ConfigureAwait(false);
+                    try
+                    {
+                        await ProcessQueuedPathAsync(queueItem, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        ExitCode = 1;
+                        _logger.Log($"Conversion failed for {queueItem.InputPath}: {ex}");
+                        ReportQueueItem(queueItem.InputPath, "failed", ex.Message);
+                    }
                     _currentInputPath = null;
                     continue;
                 }

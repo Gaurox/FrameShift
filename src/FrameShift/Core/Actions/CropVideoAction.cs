@@ -63,12 +63,12 @@ public sealed class CropVideoAction : IFrameShiftAction
             return new ActionExecutionResult(false, MediaActionMessages.MissingVideoTrack());
         }
 
-        if (probe.VideoWidth <= 0 || probe.VideoHeight <= 0)
+        if (probe.DisplayVideoWidth <= 0 || probe.DisplayVideoHeight <= 0)
         {
             return new ActionExecutionResult(false, MediaActionMessages.VideoResolutionUnavailable());
         }
 
-        crop = NormalizeCropRect(crop.X, crop.Y, crop.Width, crop.Height, probe.VideoWidth, probe.VideoHeight);
+        crop = NormalizeCropRect(crop.X, crop.Y, crop.Width, crop.Height, probe.DisplayVideoWidth, probe.DisplayVideoHeight);
 
         var sourceExtension = Path.GetExtension(request.InputPath).ToLowerInvariant();
         if (!VideoConversionCatalog.IsSupportedSourceExtension(sourceExtension))
@@ -86,6 +86,12 @@ public sealed class CropVideoAction : IFrameShiftAction
 
         request.Logger.Log($"Running '{Descriptor.Id}' on '{Path.GetFileName(request.InputPath)}'...");
         request.ProgressReporter?.ReportState("processing", L.Format("CropVideoAction_Preparing_video_crop_on_0_f698428b",plan.ModeLabel));
+
+        foreach (var warning in plan.Warnings)
+        {
+            request.Logger.Log(warning);
+            request.ProgressReporter?.ReportState("processing", warning);
+        }
 
         try
         {
@@ -116,7 +122,7 @@ public sealed class CropVideoAction : IFrameShiftAction
                 return new ActionExecutionResult(false, failureMessage, null, false);
             }
 
-            return ConversionActionHelper.CompleteOutput(output, request, Descriptor.DisplayName, cancellationToken);
+            return ConversionActionHelper.CompleteVideoEdit(output, request, Descriptor.DisplayName, plan, cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -148,13 +154,13 @@ public sealed class CropVideoAction : IFrameShiftAction
             "-progress", "pipe:1",
             "-nostats",
             "-i", inputPath,
-            "-map", "0:v:0?",
-            "-map", "0:a?",
-            "-sn",
+        };
+        args.AddRange(plan.MapArgs);
+        args.AddRange([
             "-dn",
             "-vf", $"crop={crop.Width}:{crop.Height}:{crop.X}:{crop.Y}",
             "-c:v", plan.VideoCodec
-        };
+        ]);
 
         args.AddRange(plan.VideoArgs);
 

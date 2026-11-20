@@ -236,12 +236,16 @@ public static class VideoCompressionPlanner
         var audioKbps = GetDefaultAudioBitrateKbps(sourceExtension, profile.Id);
         var minVideoKbps = sourceExtension == ".webm" ? 120 : 180;
 
-        if ((totalKbps - audioKbps) < minVideoKbps)
+        var tracks = probe.AudioCodecs.Count;
+        if (totalKbps < minVideoKbps + 48L * tracks)
+            throw new InvalidOperationException(MediaActionMessages.CompressionTargetTooSmall());
+
+        if (tracks > 0 && totalKbps - (long)tracks * audioKbps < minVideoKbps)
         {
-            audioKbps = Math.Max(48, totalKbps - minVideoKbps);
+            audioKbps = (totalKbps - minVideoKbps) / tracks;
         }
 
-        var videoKbps = Math.Max(minVideoKbps, totalKbps - audioKbps);
+        var videoKbps = Math.Max(minVideoKbps, totalKbps - tracks * audioKbps);
         var bufferKbps = Math.Max(videoKbps * 2, videoKbps + 128);
         return new VideoCompressionTarget(targetBytes, videoKbps, audioKbps, bufferKbps);
     }

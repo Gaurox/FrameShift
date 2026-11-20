@@ -117,6 +117,9 @@ public sealed class ConvertImageAction : IFrameShiftAction
             "-frames:v", "1"
         };
 
+        if (inputPath.Contains('%'))
+            args.InsertRange(args.IndexOf("-i"), ["-f", "image2", "-pattern_type", "none"]);
+        if (targetId is "png" or "bmp" or "jpg") args.AddRange(["-update", "1"]);
         args.AddRange(ImageConversionCatalog.GetOutputArguments(targetId, profileId));
         args.Add(outputPath);
         return args;

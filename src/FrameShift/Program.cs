@@ -22,6 +22,22 @@ internal static partial class Program
         if (ExplorerMenuLanguage.TryRunUpdateCommand(args, out var menuUpdateExitCode))
             return menuUpdateExitCode;
 
+        if (args is ["--action-stdin"])
+        {
+            try
+            {
+                using var input = Console.OpenStandardInput();
+                args = System.Text.Json.JsonSerializer.Deserialize<string[]>(input) ?? [];
+                if (args.Length < 3 || args[0] != "--action" || args.Any(string.IsNullOrWhiteSpace))
+                    return 1;
+            }
+            catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
+            {
+                AppLogger.LogStatic($"Invalid action selection: {ex.Message}");
+                return 1;
+            }
+        }
+
         FrameShiftLanguage.Initialize();
         AppLogger.LogStatic($"DIAG BUILD ACTIVE - log path = {AppLogger.LogPath}");
         AppLogger.LogStatic($"Program: Main entered. baseDirectory={AppContext.BaseDirectory}, processPath={Environment.ProcessPath ?? "<null>"}, argsCount={args.Length}.");
@@ -352,15 +368,15 @@ internal static partial class Program
             // Headless: fall through to original Ensure* validation below.
             if (actionId.Equals("compress-video", StringComparison.OrdinalIgnoreCase))
             {
-                if (!EnsureCompressVideoOptions(inputPaths, options, logger)) return 0;
+                if (!EnsureCompressVideoOptions(inputPaths, options, logger)) return 1;
             }
             else if (actionId.Equals("compress-audio", StringComparison.OrdinalIgnoreCase))
             {
-                if (!EnsureCompressAudioOptions(inputPaths, options, logger)) return 0;
+                if (!EnsureCompressAudioOptions(inputPaths, options, logger)) return 1;
             }
             else
             {
-                if (!EnsureCompressImageOptions(inputPaths, options, logger)) return 0;
+                if (!EnsureCompressImageOptions(inputPaths, options, logger)) return 1;
             }
         }
 

@@ -1568,6 +1568,8 @@ begin
     C := SafeModelsDir[I];
     if C = '\' then
       EscapedDir := EscapedDir + '\\'
+    else if Ord(C) > 127 then
+      EscapedDir := EscapedDir + Format('\u%.4x', [Ord(C)])
     else
       EscapedDir := EscapedDir + C;
   end;
@@ -1761,6 +1763,10 @@ begin
   end;
 end;
 
+// Pascal Script in Inno 6 truncates Chr to one byte. Copy exactly one UTF-16 unit.
+procedure CopyJsonCodeUnit(var Target: Char; var Source: Word; Count: Cardinal);
+  external 'RtlMoveMemory@kernel32.dll stdcall';
+
 function ReadModelsDirectoryFromSettings(): string;
 var
   ConfigFile: string;
@@ -1769,6 +1775,9 @@ var
   KeyPos: Integer;
   QuotePos: Integer;
   EndPos: Integer;
+  I, N: Integer;
+  UnitValue: Word;
+  UnitChar: Char;
 begin
   Result := '';
   ConfigFile := ExpandConstant('{localappdata}\FrameShift\config\settings.json');
@@ -1791,9 +1800,30 @@ begin
   EndPos := Pos('"', Tail);
   if EndPos = 0 then
     exit;
-  Result := Copy(Tail, 1, EndPos - 1);
-  // Unescape \\ → \
-  Result := StringChangeEx(Result, '\\', '\', True);
+  Tail := Copy(Tail, 1, EndPos - 1);
+  I := 1;
+  while I <= Length(Tail) do
+  begin
+    if Tail[I] = '\' then
+    begin
+      I := I + 1;
+      if I > Length(Tail) then begin Result := ''; exit; end;
+      if Tail[I] = 'u' then
+      begin
+        if I + 4 > Length(Tail) then begin Result := ''; exit; end;
+        N := StrToIntDef('$' + Copy(Tail, I + 1, 4), -1);
+        if N < 32 then begin Result := ''; exit; end;
+        UnitValue := N;
+        CopyJsonCodeUnit(UnitChar, UnitValue, 2);
+        Result := Result + UnitChar;
+        I := I + 4;
+      end
+      else if Tail[I] = '\' then Result := Result + '\'
+      else begin Result := ''; exit; end;
+    end
+    else Result := Result + Tail[I];
+    I := I + 1;
+  end;
 end;
 
 function GetFileAttributes(const FileName: string): Cardinal;

@@ -145,6 +145,8 @@ public sealed class CompressImageAction : IFrameShiftAction
             foreach (var quality in candidates)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (request.ProgressReporter?.IsQueueItemCancellationRequested(request.InputPath) == true)
+                    return new ActionExecutionResult(false, MediaActionMessages.OperationCanceled(Descriptor.DisplayName), null, true, CancellationScope.CurrentItem);
 
                 ConversionActionHelper.DeleteIfExists(tempPath);
                 var candidateArgs = BuildCandidateArguments(request.InputPath, tempPath, settings.OutputFormat, quality);
@@ -167,6 +169,7 @@ public sealed class CompressImageAction : IFrameShiftAction
                     {
                         bestUnderQuality = quality;
                         bestUnderSize = size;
+                        File.Move(tempPath, outputPath, overwrite: true);
                     }
                 }
                 else
@@ -175,6 +178,7 @@ public sealed class CompressImageAction : IFrameShiftAction
                     {
                         bestOverQuality = quality;
                         bestOverSize = size;
+                        if (bestUnderQuality is null) File.Move(tempPath, outputPath, overwrite: true);
                     }
                 }
             }
@@ -184,38 +188,14 @@ public sealed class CompressImageAction : IFrameShiftAction
             ConversionActionHelper.DeleteIfExists(tempPath);
         }
 
+        if (request.ProgressReporter?.IsQueueItemCancellationRequested(request.InputPath) == true)
+            return new ActionExecutionResult(false, MediaActionMessages.OperationCanceled(Descriptor.DisplayName), null, true, CancellationScope.CurrentItem);
         var chosenQuality = bestUnderQuality ?? bestOverQuality;
         if (chosenQuality is null)
         {
             var failMsg = MediaActionMessages.CompressImageTargetFailed();
             request.ProgressReporter?.ReportState("failed", failMsg);
             return new ActionExecutionResult(false, failMsg);
-        }
-
-        var finalArgs = BuildFinalArguments(request.InputPath, outputPath, settings.OutputFormat, chosenQuality.Value);
-        var result = await _ffmpegRunner.RunAsync(
-            ffmpegPath,
-            finalArgs,
-            null,
-            request.ProgressReporter,
-            request.InputPath,
-            Descriptor.DisplayName,
-            "CPU",
-            cancellationToken).ConfigureAwait(false);
-
-        if (result.Canceled)
-        {
-            ConversionActionHelper.DeleteIfExists(outputPath);
-            request.ProgressReporter?.ReportState("canceled", L.Get("CompressImageAction_Canceled_437433cc"));
-            return new ActionExecutionResult(false, MediaActionMessages.OperationCanceled(Descriptor.DisplayName), null, true, result.CancellationScope);
-        }
-
-        if (result.ExitCode != 0)
-        {
-            ConversionActionHelper.DeleteIfExists(outputPath);
-            var failureMessage = ConversionActionHelper.GetFriendlyFfmpegError(result.StandardError, MediaActionMessages.FfmpegFailure("image"));
-            request.ProgressReporter?.ReportState("failed", failureMessage);
-            return new ActionExecutionResult(false, failureMessage, null, false);
         }
 
         return ConversionActionHelper.CompleteOutput(output, request, Descriptor.DisplayName, cancellationToken);
@@ -253,25 +233,6 @@ public sealed class CompressImageAction : IFrameShiftAction
 
         args.AddRange(GetQualityEncodingArgs(outputFormat, quality));
         args.Add(tempPath);
-        return args;
-    }
-
-    private static IReadOnlyList<string> BuildFinalArguments(string inputPath, string outputPath, string outputFormat, int quality)
-    {
-        var args = new List<string>
-        {
-            "-hide_banner",
-            "-loglevel", "error",
-            "-stats_period", "0.25",
-            "-progress", "pipe:1",
-            "-nostats",
-            "-y",
-            "-i", inputPath,
-            "-frames:v", "1"
-        };
-
-        args.AddRange(GetQualityEncodingArgs(outputFormat, quality));
-        args.Add(outputPath);
         return args;
     }
 

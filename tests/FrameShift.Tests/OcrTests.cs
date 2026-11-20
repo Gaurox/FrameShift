@@ -23,6 +23,14 @@ public sealed class OcrTests
     [InlineData("one")]
     public void InvalidPageRangesFail(string range) => Assert.Throws<ArgumentException>(() => new OcrSettings(Pages: range).GetPages(5));
     [Fact]
+    public void LimitCountsDistinctPagesIncludingBothEndpoints()
+    {
+        Assert.Equal(75_000, new OcrSettings(Pages: "1-75000,1-75000").GetPages(100_001).Length);
+        Assert.Throws<ArgumentException>(() => new OcrSettings(Pages: "1-100001").GetPages(100_001));
+        Assert.Throws<ArgumentException>(() => new OcrSettings().GetPages(100_001));
+    }
+
+    [Fact]
     public void PdfOcrOnlyIsRejected() => Assert.Throws<ArgumentException>(() => OcrSettings.Parse(new Dictionary<string, string> { ["ocr-format"] = "pdf", ["ocr-text-source"] = "ocr" }));
     [Fact]
     public void CtcKeepsRepeatedCharactersSeparatedByBlankAndUnicode()

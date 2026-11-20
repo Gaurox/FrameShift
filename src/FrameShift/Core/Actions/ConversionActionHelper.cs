@@ -81,6 +81,14 @@ public static class ConversionActionHelper
         return new ActionExecutionResult(true, MediaActionMessages.Completed(actionName), publishedPath);
     }
 
+    internal static ActionExecutionResult CompleteVideoEdit(Helpers.OutputOperation output,
+        ActionRequest request, string actionName, VideoConversionPlan plan, CancellationToken token)
+    {
+        var result = CompleteOutput(output, request, actionName, token);
+        if (plan.Warnings.Count == 0) return result;
+        return result with { Message = result.Message + " " + string.Join(" ", plan.Warnings) };
+    }
+
     public static string GetOption(ActionRequest request, string key, string defaultValue)
     {
         if (request.Options is null)
@@ -220,7 +228,7 @@ public static class ConversionActionHelper
         }
 
         if (exception is FileNotFoundException fileNotFound &&
-            (!string.IsNullOrWhiteSpace(fileNotFound.FileName) || fileNotFound.Message.Contains("Tools\\ffmpeg", StringComparison.OrdinalIgnoreCase)))
+            (Path.GetFileNameWithoutExtension(fileNotFound.FileName)?.ToLowerInvariant() is "ffmpeg" or "ffprobe" || fileNotFound.Message.Contains("Tools\\ffmpeg", StringComparison.OrdinalIgnoreCase)))
         {
             var toolName = Path.GetFileNameWithoutExtension(fileNotFound.FileName);
             if (string.IsNullOrWhiteSpace(toolName))

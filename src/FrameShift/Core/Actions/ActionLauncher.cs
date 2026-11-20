@@ -89,8 +89,33 @@ public static class ActionLauncher
     public static Process Launch(ActionCatalogEntry entry, IReadOnlyList<string> inputPaths)
     {
         var startInfo = CreateStartInfo(entry, inputPaths, ResolveExecutablePath());
-        return Process.Start(startInfo)
+        // Quoting may double backslashes. Switch transport before the Win32 command limit.
+        bool usePipe = startInfo.ArgumentList.Sum(arg => 2L * arg.Length + 3) + startInfo.FileName.Length + 3 > 32_000;
+        if (usePipe)
+        {
+            startInfo.ArgumentList.Clear();
+            startInfo.ArgumentList.Add("--action-stdin");
+            startInfo.RedirectStandardInput = true;
+            startInfo.StandardInputEncoding = new System.Text.UTF8Encoding(false);
+        }
+
+        var child = Process.Start(startInfo)
             ?? throw new InvalidOperationException(L.Get("ActionLauncher_Failed_to_start_the_FrameShift_child_2994ef2a"));
+        if (usePipe)
+        {
+            try
+            {
+                using var input = child.StandardInput;
+                System.Text.Json.JsonSerializer.Serialize(input.BaseStream, BuildArguments(entry, inputPaths));
+            }
+            catch
+            {
+                child.Dispose();
+                throw;
+            }
+        }
+
+        return child;
     }
 
     /// <summary>Resolves the path to the running FrameShift executable.</summary>

@@ -155,6 +155,9 @@ public sealed class CompressVideoAction : IFrameShiftAction
                 return new ActionExecutionResult(false, failureMessage, null, false);
             }
 
+            if (targetBytes is long limit && new FileInfo(outputPath).Length > limit * 1.10)
+                return new ActionExecutionResult(false, MediaActionMessages.CompressionTargetTooSmall());
+
             return ConversionActionHelper.CompleteOutput(output, request, Descriptor.DisplayName, cancellationToken);
         }
         catch (OperationCanceledException)

@@ -83,7 +83,18 @@ public sealed class CreateGifAction : IFrameShiftAction
 
         try
         {
-            var arguments = BuildArguments(request.InputPath, outputPath, settings);
+            var palette = Path.Combine(output.WorkspacePath, "palette.png");
+            var paletteResult = await _ffmpegRunner.RunAsync(ffmpegPath,
+                BuildArguments(request.InputPath, palette, settings, generatePalette: true),
+                null, request.ProgressReporter, request.InputPath, Descriptor.DisplayName, "CPU", cancellationToken)
+                .ConfigureAwait(false);
+            if (!paletteResult.ProcessTerminationConfirmed) output.RetainForUnconfirmedProcess();
+            if (paletteResult.Canceled)
+                return new ActionExecutionResult(false, MediaActionMessages.OperationCanceled(Descriptor.DisplayName), null, true, paletteResult.CancellationScope);
+            if (!paletteResult.ProcessTerminationConfirmed || paletteResult.ExitCode != 0)
+                return new ActionExecutionResult(false, ConversionActionHelper.GetFriendlyFfmpegError(paletteResult.StandardError, MediaActionMessages.CreateGifFailed()));
+
+            var arguments = BuildArguments(request.InputPath, outputPath, settings, palette);
             var runResult = await _ffmpegRunner.RunAsync(
                 ffmpegPath,
                 arguments,
@@ -95,6 +106,7 @@ public sealed class CreateGifAction : IFrameShiftAction
                 "CPU",
                 cancellationToken).ConfigureAwait(false);
 
+            if (!runResult.ProcessTerminationConfirmed) output.RetainForUnconfirmedProcess();
             if (runResult.Canceled)
             {
                 ConversionActionHelper.DeleteIfExists(outputPath);
@@ -102,7 +114,7 @@ public sealed class CreateGifAction : IFrameShiftAction
                 return new ActionExecutionResult(false, MediaActionMessages.OperationCanceled(Descriptor.DisplayName), null, true, runResult.CancellationScope);
             }
 
-            if (runResult.ExitCode != 0 || !File.Exists(outputPath))
+            if (!runResult.ProcessTerminationConfirmed || runResult.ExitCode != 0 || !File.Exists(outputPath))
             {
                 ConversionActionHelper.DeleteIfExists(outputPath);
                 var failureMessage = ConversionActionHelper.GetFriendlyFfmpegError(
@@ -129,11 +141,18 @@ public sealed class CreateGifAction : IFrameShiftAction
         }
     }
 
-    public static IReadOnlyList<string> BuildArguments(string inputPath, string outputPath, CreateGifSettings settings)
+    public static IReadOnlyList<string> BuildArguments(string inputPath, string outputPath, CreateGifSettings settings, string? palette = null, bool generatePalette = false)
     {
         var qualityProfile = GetQualityProfile(settings.QualityKey);
         var scaleFilter = GetScaleFilter(settings.ResolutionKey, qualityProfile.ScaleFlags);
-        var filterComplex = $"[0:v]fps={settings.Fps},{scaleFilter},split[s0][s1];[s0]palettegen={qualityProfile.PaletteGen}[p];[s1][p]paletteuse={qualityProfile.PaletteUse}[gif]";
+        var scaled = $"[0:v]fps={settings.Fps},{scaleFilter}";
+        string filterComplex;
+        if (generatePalette)
+            filterComplex = $"{scaled},palettegen={qualityProfile.PaletteGen}[out]";
+        else if (palette is not null)
+            filterComplex = $"{scaled}[scaled];[scaled][1:v]paletteuse={qualityProfile.PaletteUse}[out]";
+        else // Short interactive preview.
+            filterComplex = $"{scaled},split[s0][s1];[s0]palettegen={qualityProfile.PaletteGen}[p];[s1][p]paletteuse={qualityProfile.PaletteUse}[out]";
 
         var args = new List<string>
         {
@@ -155,15 +174,16 @@ public sealed class CreateGifAction : IFrameShiftAction
         args.Add(settings.DurationSeconds.ToString("0.###", CultureInfo.InvariantCulture));
         args.Add("-i");
         args.Add(inputPath);
+        if (palette is not null) args.AddRange(["-i", palette]);
         args.Add("-an");
         args.Add("-sn");
         args.Add("-dn");
         args.Add("-filter_complex");
         args.Add(filterComplex);
         args.Add("-map");
-        args.Add("[gif]");
-        args.Add("-loop");
-        args.Add("0");
+        args.Add("[out]");
+        if (generatePalette) args.AddRange(["-frames:v", "1", "-update", "1"]);
+        else args.AddRange(["-loop", "0"]);
         args.Add(outputPath);
 
         return args;

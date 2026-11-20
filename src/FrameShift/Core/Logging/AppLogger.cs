@@ -5,7 +5,7 @@ namespace FrameShift.Core.Logging;
 
 public sealed class AppLogger
 {
-    private static readonly object _writeLock = new();
+    private static readonly Mutex WriteMutex = new(false, @"Local\FrameShift.DiagnosticLog");
     private const long MaxLogSizeBytes = 1L * 1024L * 1024L; // 1 MB
 
     public static string LogPath
@@ -39,11 +39,14 @@ public sealed class AppLogger
         {
             var logDirectory = Path.GetDirectoryName(LogPath) ?? Path.Combine(AppContext.BaseDirectory, "logs");
             Directory.CreateDirectory(logDirectory);
-            lock (_writeLock)
+            try { WriteMutex.WaitOne(); }
+            catch (AbandonedMutexException) { /* Ownership passes to this writer. */ }
+            try
             {
                 RotateIfNeeded();
                 File.AppendAllText(LogPath, line + Environment.NewLine);
             }
+            finally { WriteMutex.ReleaseMutex(); }
         }
         catch
         {

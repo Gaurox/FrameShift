@@ -89,7 +89,7 @@ public sealed class CropVideoForm : Form
         _previewPanel.TabStop = true;
         _timelineBar = new SeekTrackBar { Minimum = 0, Maximum = 1000, TickFrequency = 100, SmallChange = 5, LargeChange = 50 };
         _timelineBar.ValueChanged += (_, _) => OnTimelineChanged();
-        _sourceLabel = FrameShiftUiFactory.CreateWrappingLabel(L.Format("CropVideoForm_Source_0_1_px_7fbb6f4b",_probe.VideoWidth,_probe.VideoHeight));
+        _sourceLabel = FrameShiftUiFactory.CreateWrappingLabel(L.Format("CropVideoForm_Source_0_1_px_7fbb6f4b",_probe.DisplayVideoWidth,_probe.DisplayVideoHeight));
         _frameLabel = FrameShiftUiFactory.CreateWrappingLabel(L.Get("CropVideoForm_Frame_loading_30da1b16"));
         _sizeLabel = FrameShiftUiFactory.CreateWrappingLabel(L.Get("CropVideoForm_Crop_fe9fd6b5"));
         _ratioButtons = new[] { "Free", "Square", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3" }
@@ -168,7 +168,7 @@ public sealed class CropVideoForm : Form
             _previewBitmap = bitmap;
             bitmap = null;
             if (Math.Abs(_previewSourceCenter.X - 0.5f) < 0.0001f && Math.Abs(_previewSourceCenter.Y - 0.5f) < 0.0001f)
-                _previewSourceCenter = new PointF(_probe.VideoWidth / 2f, _probe.VideoHeight / 2f);
+                _previewSourceCenter = new PointF(_probe.DisplayVideoWidth / 2f, _probe.DisplayVideoHeight / 2f);
             UpdateImageBounds();
             if (oldSourceCrop is not null) SetCropRectFromSource(oldSourceCrop); else ResetCropRect();
             UpdateFrameLabel(seconds);
@@ -270,7 +270,7 @@ public sealed class CropVideoForm : Form
     {
         var sourceCrop = GetSourceCropRect();
         _previewZoom = 1f;
-        _previewSourceCenter = new PointF(_probe.VideoWidth / 2.0f, _probe.VideoHeight / 2.0f);
+        _previewSourceCenter = new PointF(_probe.DisplayVideoWidth / 2.0f, _probe.DisplayVideoHeight / 2.0f);
         UpdateImageBounds();
         SetCropRectFromSource(sourceCrop);
         _previewPanel.Invalidate();
@@ -300,7 +300,7 @@ public sealed class CropVideoForm : Form
             }
 
             SelectRatioMode("Free");
-            var normalizedCrop = NormalizeCropRect(detectedBounds.X, detectedBounds.Y, detectedBounds.Width, detectedBounds.Height, _probe.VideoWidth, _probe.VideoHeight);
+            var normalizedCrop = NormalizeCropRect(detectedBounds.X, detectedBounds.Y, detectedBounds.Width, detectedBounds.Height, _probe.DisplayVideoWidth, _probe.DisplayVideoHeight);
             var previousRect = _cropRect;
             SetCropRectFromSource(normalizedCrop);
             UpdateSizeLabel();
@@ -315,29 +315,29 @@ public sealed class CropVideoForm : Form
 
     private VideoCropSettings GetSourceCropRect()
     {
-        if (_previewBitmap is null || _imageBounds.Width <= 1 || _imageBounds.Height <= 1 || _probe.VideoWidth <= 0 || _probe.VideoHeight <= 0)
+        if (_previewBitmap is null || _imageBounds.Width <= 1 || _imageBounds.Height <= 1 || _probe.DisplayVideoWidth <= 0 || _probe.DisplayVideoHeight <= 0)
         {
-            return new VideoCropSettings(0, 0, Math.Max(1, _probe.VideoWidth), Math.Max(1, _probe.VideoHeight));
+            return new VideoCropSettings(0, 0, Math.Max(1, _probe.DisplayVideoWidth), Math.Max(1, _probe.DisplayVideoHeight));
         }
 
-        var scaleX = _probe.VideoWidth / (double)_imageBounds.Width;
-        var scaleY = _probe.VideoHeight / (double)_imageBounds.Height;
+        var scaleX = _probe.DisplayVideoWidth / (double)_imageBounds.Width;
+        var scaleY = _probe.DisplayVideoHeight / (double)_imageBounds.Height;
         var x = (int)Math.Round((_cropRect.X - _imageBounds.X) * scaleX);
         var y = (int)Math.Round((_cropRect.Y - _imageBounds.Y) * scaleY);
         var width = (int)Math.Round(_cropRect.Width * scaleX);
         var height = (int)Math.Round(_cropRect.Height * scaleY);
-        return NormalizeCropRect(x, y, width, height, _probe.VideoWidth, _probe.VideoHeight);
+        return NormalizeCropRect(x, y, width, height, _probe.DisplayVideoWidth, _probe.DisplayVideoHeight);
     }
 
     private void SetCropRectFromSource(VideoCropSettings sourceCrop)
     {
-        if (_previewBitmap is null || _probe.VideoWidth <= 0 || _probe.VideoHeight <= 0)
+        if (_previewBitmap is null || _probe.DisplayVideoWidth <= 0 || _probe.DisplayVideoHeight <= 0)
         {
             return;
         }
 
-        var scaleX = _imageBounds.Width / (double)_probe.VideoWidth;
-        var scaleY = _imageBounds.Height / (double)_probe.VideoHeight;
+        var scaleX = _imageBounds.Width / (double)_probe.DisplayVideoWidth;
+        var scaleY = _imageBounds.Height / (double)_probe.DisplayVideoHeight;
         var x = _imageBounds.X + (sourceCrop.X * scaleX);
         var y = _imageBounds.Y + (sourceCrop.Y * scaleY);
         var width = sourceCrop.Width * scaleX;
@@ -1052,14 +1052,14 @@ public sealed class CropVideoForm : Form
 
     private SizeF GetMinimumPreviewCropSize()
     {
-        if (_probe.VideoWidth <= 0 || _probe.VideoHeight <= 0 || _imageBounds.Width <= 0 || _imageBounds.Height <= 0)
+        if (_probe.DisplayVideoWidth <= 0 || _probe.DisplayVideoHeight <= 0 || _imageBounds.Width <= 0 || _imageBounds.Height <= 0)
         {
             return new SizeF(MinSourceCropDimension, MinSourceCropDimension);
         }
 
         var sourceMin = GetMinimumSourceCropSize(GetSelectedRatioMode());
-        var scaleX = _imageBounds.Width / _probe.VideoWidth;
-        var scaleY = _imageBounds.Height / _probe.VideoHeight;
+        var scaleX = _imageBounds.Width / _probe.DisplayVideoWidth;
+        var scaleY = _imageBounds.Height / _probe.DisplayVideoHeight;
         return new SizeF(
             Math.Max(2.0f, (float)(sourceMin.Width * scaleX)),
             Math.Max(2.0f, (float)(sourceMin.Height * scaleY)));
@@ -1145,13 +1145,13 @@ public sealed class CropVideoForm : Form
     {
         if (_previewBitmap is null || _imageBounds.Width <= 0.001f || _imageBounds.Height <= 0.001f)
         {
-            return new PointF(_probe.VideoWidth / 2.0f, _probe.VideoHeight / 2.0f);
+            return new PointF(_probe.DisplayVideoWidth / 2.0f, _probe.DisplayVideoHeight / 2.0f);
         }
 
-        var scaleX = _probe.VideoWidth / _imageBounds.Width;
-        var scaleY = _probe.VideoHeight / _imageBounds.Height;
-        var sourceX = (float)Math.Clamp((clientPoint.X - _imageBounds.X) * scaleX, 0, _probe.VideoWidth);
-        var sourceY = (float)Math.Clamp((clientPoint.Y - _imageBounds.Y) * scaleY, 0, _probe.VideoHeight);
+        var scaleX = _probe.DisplayVideoWidth / _imageBounds.Width;
+        var scaleY = _probe.DisplayVideoHeight / _imageBounds.Height;
+        var sourceX = (float)Math.Clamp((clientPoint.X - _imageBounds.X) * scaleX, 0, _probe.DisplayVideoWidth);
+        var sourceY = (float)Math.Clamp((clientPoint.Y - _imageBounds.Y) * scaleY, 0, _probe.DisplayVideoHeight);
         return new PointF(sourceX, sourceY);
     }
 
@@ -1165,29 +1165,29 @@ public sealed class CropVideoForm : Form
         var displayScale = _fitImageScale * _previewZoom;
         if (displayScale <= 0.0001f)
         {
-            _previewSourceCenter = new PointF(_probe.VideoWidth / 2.0f, _probe.VideoHeight / 2.0f);
+            _previewSourceCenter = new PointF(_probe.DisplayVideoWidth / 2.0f, _probe.DisplayVideoHeight / 2.0f);
             return;
         }
 
         var halfVisibleWidth = (_previewPanel.ClientSize.Width / 2.0f) / displayScale;
         var halfVisibleHeight = (_previewPanel.ClientSize.Height / 2.0f) / displayScale;
 
-        if (_probe.VideoWidth <= halfVisibleWidth * 2.0f)
+        if (_probe.DisplayVideoWidth <= halfVisibleWidth * 2.0f)
         {
-            _previewSourceCenter.X = _probe.VideoWidth / 2.0f;
+            _previewSourceCenter.X = _probe.DisplayVideoWidth / 2.0f;
         }
         else
         {
-            _previewSourceCenter.X = Clamp(_previewSourceCenter.X, (float)halfVisibleWidth, _probe.VideoWidth - (float)halfVisibleWidth);
+            _previewSourceCenter.X = Clamp(_previewSourceCenter.X, (float)halfVisibleWidth, _probe.DisplayVideoWidth - (float)halfVisibleWidth);
         }
 
-        if (_probe.VideoHeight <= halfVisibleHeight * 2.0f)
+        if (_probe.DisplayVideoHeight <= halfVisibleHeight * 2.0f)
         {
-            _previewSourceCenter.Y = _probe.VideoHeight / 2.0f;
+            _previewSourceCenter.Y = _probe.DisplayVideoHeight / 2.0f;
         }
         else
         {
-            _previewSourceCenter.Y = Clamp(_previewSourceCenter.Y, (float)halfVisibleHeight, _probe.VideoHeight - (float)halfVisibleHeight);
+            _previewSourceCenter.Y = Clamp(_previewSourceCenter.Y, (float)halfVisibleHeight, _probe.DisplayVideoHeight - (float)halfVisibleHeight);
         }
     }
 
