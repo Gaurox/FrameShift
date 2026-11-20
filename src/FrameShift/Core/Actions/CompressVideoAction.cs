@@ -194,6 +194,8 @@ public sealed class CompressVideoAction : IFrameShiftAction
         };
 
         args.AddRange(plan.MapArgs);
+        if (plan.VideoCodec is "libx264" or "h264_nvenc")
+            args.AddRange(["-vf", ConversionActionHelper.EvenDimensionPad]);
         args.AddRange(plan.VideoArgs);
 
         if (hasAudio && !string.IsNullOrWhiteSpace(plan.AudioCodec))

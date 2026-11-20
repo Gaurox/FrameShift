@@ -60,6 +60,7 @@ public sealed class ConvertImageAction : IFrameShiftAction
 
         try
         {
+            SafeImageReader.RequireStillImage(request.InputPath);
             var arguments = BuildArguments(request.InputPath, outputPath, target.Id, profile.Id);
             var result = await _ffmpegRunner.RunAsync(
                 ffmpegPath,

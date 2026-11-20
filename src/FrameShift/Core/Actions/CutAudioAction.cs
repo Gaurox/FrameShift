@@ -41,9 +41,9 @@ public sealed class CutAudioAction : IFrameShiftAction
         }
 
         var sourceExtension = NormalizeSourceExtension(Path.GetExtension(request.InputPath));
-        if (!AudioConversionCatalog.IsSupportedSourceExtension(sourceExtension))
+        if (!AudioConversionCatalog.IsEditableExtension(sourceExtension))
         {
-            return new ActionExecutionResult(false, MediaActionMessages.UnsupportedSourceFormat(sourceExtension, AudioConversionCatalog.GetSupportedSourceFormatsText()));
+            return new ActionExecutionResult(false, MediaActionMessages.UnsupportedSourceFormat(sourceExtension, AudioConversionCatalog.EditableFormatsText));
         }
 
         var processingInputPath = ConversionActionHelper.GetOption(request, ActionOptionKeys.WorkingFile, request.InputPath);
@@ -109,7 +109,7 @@ public sealed class CutAudioAction : IFrameShiftAction
         var outputExtension = sourceExtension == ".wave" ? ".wav" : sourceExtension;
         using var output = OutputOperation.ForFile(OutputPathHelper.GetOutputPath(request.InputPath, "_cut", outputExtension));
         var outputPath = output.WorkingPath;
-        var plan = GetEncodingPlan(outputExtension);
+        var plan = GetEncodingPlan(outputExtension, probe.AudioCodecs.FirstOrDefault());
 
         request.Logger.Log($"Running '{Descriptor.Id}' on '{Path.GetFileName(request.InputPath)}'...");
         request.Logger.Log($"Cut audio strategy: re-encode to {outputExtension} for sample-accurate trimming.");
@@ -193,14 +193,15 @@ public sealed class CutAudioAction : IFrameShiftAction
         return args;
     }
 
-    private static AudioEncodingPlan GetEncodingPlan(string sourceExtension)
+    private static AudioEncodingPlan GetEncodingPlan(string sourceExtension, string? sourceCodec)
     {
         return sourceExtension switch
         {
             ".mp3" => new AudioEncodingPlan("Audio", "libmp3lame", ["-b:a", "320k"]),
-            ".wav" => new AudioEncodingPlan("Audio", "pcm_s16le", []),
+            ".wav" => new AudioEncodingPlan("Audio", ExtractAudioCatalog.GetWaveCodec(sourceCodec), []),
             ".flac" => new AudioEncodingPlan("Audio", "flac", ["-compression_level", "5"]),
-            ".m4a" => new AudioEncodingPlan("Audio", "aac", ["-b:a", "256k"]),
+            ".wma" => new AudioEncodingPlan("Audio", "wmav2", ["-b:a", "192k", "-ar", "44100", "-ac", "2"]),
+            ".aac" or ".m4a" => new AudioEncodingPlan("Audio", "aac", ["-b:a", "256k"]),
             ".ogg" => new AudioEncodingPlan("Audio", "libvorbis", ["-q:a", "6"]),
             _ => throw new NotSupportedException(L.Format("CutAudioAction_Unsupported_audio_source_0_bbac1c55",sourceExtension))
         };

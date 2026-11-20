@@ -56,6 +56,7 @@ public sealed class RotateFlipImageAction : IFrameShiftAction
 
         try
         {
+            SafeImageReader.RequireStillImage(request.InputPath);
             var arguments = BuildArguments(request.InputPath, outputPath, sourceExtension, settings);
             var result = await _ffmpegRunner.RunAsync(
                 ffmpegPath,
@@ -113,7 +114,7 @@ public sealed class RotateFlipImageAction : IFrameShiftAction
             "-progress", "pipe:1",
             "-nostats",
             "-y",
-            "-i", inputPath
+            "-f", "image2", "-pattern_type", "none", "-i", inputPath
         };
 
         var filter = settings.BuildFilterString();

@@ -209,7 +209,7 @@ public sealed class UpscaleVideoAction : IFrameShiftAction
 
                     throw lastRawPipelineError ?? new InvalidOperationException(L.Get("UpscaleVideoAction_Rawvideo_upscale_pipeline_failed_2faf9186"));
                 }
-                catch (Exception ex) when (!string.Equals(requestedPipeline, "rawvideo", StringComparison.OrdinalIgnoreCase))
+                catch (Exception ex) when (ex is not OperationCanceledException && !string.Equals(requestedPipeline, "rawvideo", StringComparison.OrdinalIgnoreCase))
                 {
                     ConversionActionHelper.DeleteIfExists(outputPath);
                     request.Logger.Log($"UpscaleVideoAction: rawvideo pipeline failed in auto mode. Falling back to BMP pipeline. {ex.Message}");
@@ -262,7 +262,7 @@ public sealed class UpscaleVideoAction : IFrameShiftAction
                 L.Get("UpscaleVideoAction_Extracting_source_frames_87f89abc"));
             var extractionResult = await _ffmpegRunner.RunAsync(
                 ffmpegPath,
-                BuildExtractArguments(request.InputPath, Path.Combine(inputFrames, TempFramePattern)),
+                BuildExtractArguments(request.InputPath, Path.Combine(inputFrames, TempFramePattern), probe),
                 probe.Duration,
                 probe.EstimatedVideoFrameCount,
                 extractionReporter,
@@ -330,7 +330,7 @@ public sealed class UpscaleVideoAction : IFrameShiftAction
                         probe.VideoFrameRate.Value,
                         attempt.Plan,
                         probe.HasAudio,
-                        attempt.TranscodeAudio),
+                        attempt.TranscodeAudio, probe),
                     probe.Duration,
                     upscaleResult.ProcessedFrameCount,
                     encodeReporter,
@@ -379,12 +379,12 @@ public sealed class UpscaleVideoAction : IFrameShiftAction
         }
     }
 
-    internal static IReadOnlyList<string> BuildExtractArguments(string inputPath, string outputPattern) =>
+    internal static IReadOnlyList<string> BuildExtractArguments(string inputPath, string outputPattern, MediaProbeResult? probe = null) =>
     [
         "-hide_banner", "-loglevel", "error", "-stats_period", "0.25",
         "-progress", "pipe:1", "-nostats", "-y",
         "-i", inputPath,
-        "-map", "0:v:0", "-an", "-sn", "-dn", "-fps_mode", "passthrough",
+        "-map", "0:v:0", "-an", "-sn", "-dn", .. AiVideoTimeline.Decode(probe), "-fps_mode", "passthrough",
         "-c:v", "bmp", outputPattern
     ];
 
@@ -395,17 +395,18 @@ public sealed class UpscaleVideoAction : IFrameShiftAction
         double frameRate,
         VideoEncodePlan plan,
         bool hasAudio,
-        bool transcodeAudio)
+        bool transcodeAudio, MediaProbeResult? probe = null)
     {
-        var arguments = new List<string>
-        {
+        List<string> arguments =
+        [
             "-hide_banner", "-loglevel", "error", "-stats_period", "0.25",
             "-progress", "pipe:1", "-nostats", "-y",
+            .. AiVideoTimeline.Offset(probe),
             "-framerate", frameRate.ToString("0.###", CultureInfo.InvariantCulture),
             "-start_number", "1", "-i", Path.Combine(framesDirectory, TempFramePattern),
             "-i", sourceVideoPath,
             "-map", "0:v:0"
-        };
+        ];
 
         if (hasAudio)
         {
@@ -427,7 +428,10 @@ public sealed class UpscaleVideoAction : IFrameShiftAction
             }
         }
 
-        arguments.Add("-shortest");
+        arguments.AddRange(["-map", "1:s?", "-c:s", "copy"]);
+        if (Path.GetExtension(outputPath).Equals(".mkv", StringComparison.OrdinalIgnoreCase))
+            arguments.AddRange(["-map", "1:t?", "-c:t", "copy"]);
+        arguments.AddRange(AiVideoTimeline.Output(probe));
         arguments.Add(outputPath);
         return arguments;
     }

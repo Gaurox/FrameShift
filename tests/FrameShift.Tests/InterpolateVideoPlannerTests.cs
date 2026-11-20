@@ -35,10 +35,12 @@ public sealed class InterpolateVideoPlannerTests
             @"E:\input video.mp4",
             @"E:\output video.mp4",
             settings,
-            plan);
+            plan, 1.5);
 
         Assert.Contains("-vf", args);
-        Assert.Contains("minterpolate=fps=59.94", args);
+        Assert.Contains("tpad=stop_mode=clone:stop=2,minterpolate=fps=59.94,trim=duration=1.5", args);
+        Assert.Contains("0:a?", args);
+        Assert.Contains("0:s?", args);
         Assert.Equal("-c:a", args[^3]);
         Assert.Equal("copy", args[^2]);
         Assert.Equal(@"E:\output video.mp4", args[^1]);

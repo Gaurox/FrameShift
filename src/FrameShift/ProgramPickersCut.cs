@@ -22,9 +22,9 @@ internal static partial class Program
         }
 
         var sourceExtension = System.IO.Path.GetExtension(inputPaths[0]).ToLowerInvariant();
-        if (!AudioConversionCatalog.IsSupportedSourceExtension(sourceExtension))
+        if (!AudioConversionCatalog.IsEditableExtension(sourceExtension))
         {
-            ShowCliError(MediaActionMessages.UnsupportedSourceFormat(sourceExtension, AudioConversionCatalog.GetSupportedSourceFormatsText()));
+            ShowCliError(MediaActionMessages.UnsupportedSourceFormat(sourceExtension, AudioConversionCatalog.EditableFormatsText));
             return false;
         }
 

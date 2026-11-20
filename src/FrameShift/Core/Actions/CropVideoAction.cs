@@ -156,9 +156,12 @@ public sealed class CropVideoAction : IFrameShiftAction
             "-i", inputPath,
         };
         args.AddRange(plan.MapArgs);
+        var filter = $"crop={crop.Width}:{crop.Height}:{crop.X}:{crop.Y}:exact=1";
+        if (plan.VideoCodec is "libx264" or "h264_nvenc")
+            filter += "," + ConversionActionHelper.EvenDimensionPad;
         args.AddRange([
             "-dn",
-            "-vf", $"crop={crop.Width}:{crop.Height}:{crop.X}:{crop.Y}",
+            "-vf", filter,
             "-c:v", plan.VideoCodec
         ]);
 

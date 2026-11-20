@@ -65,8 +65,22 @@ internal sealed class SeparateAudioAction : IFrameShiftAction, IDisposable
         var monitorTask = MonitorCurrentItemCancellationAsync(
             request.ProgressReporter, request.InputPath, request.Logger, itemCancellationSource, monitorStop.Token);
 
+        string? decodedInput = null;
         try
         {
+            if (sourceExtension == ".ogg")
+            {
+                decodedInput = Path.Combine(Path.GetTempPath(), $"FrameShift-{Guid.NewGuid():N}.wav");
+                var ffmpeg = new FFmpeg.FfmpegRunner(request.Logger);
+                var decode = await ffmpeg.RunAsync(new Helpers.ToolLocator().ResolveFfmpegPath(),
+                    ["-nostats", "-progress", "pipe:1", "-i", request.InputPath, "-map", "0:a:0",
+                     "-c:a", "pcm_f32le", "-ar", "44100", "-ac", "2", decodedInput],
+                    null, null, request.InputPath, Descriptor.DisplayName, "CPU", linked.Token).ConfigureAwait(false);
+                linked.Token.ThrowIfCancellationRequested();
+                if (decode.ExitCode != 0)
+                    return new ActionExecutionResult(false, ConversionActionHelper.GetFriendlyFfmpegError(
+                        decode.StandardError, MediaActionMessages.FfmpegFailure("audio")));
+            }
             var engine = GetOrCreateEngine(preferGpu);
 
             var progress = new Progress<AudioSeparationProgress>(p =>
@@ -75,7 +89,7 @@ internal sealed class SeparateAudioAction : IFrameShiftAction, IDisposable
                 request.ProgressReporter?.ReportProgress(p.Percent * 10, request.InputPath, label, p.Status);
             });
 
-            await engine.SeparateAsync(request.InputPath, stems, preferGpu, progress, linked.Token)
+            await engine.SeparateAsync(request.InputPath, stems, preferGpu, progress, linked.Token, decodedInput)
                 .ConfigureAwait(false);
 
             Helpers.OutputOperation.NotifySaved(() =>
@@ -99,6 +113,7 @@ internal sealed class SeparateAudioAction : IFrameShiftAction, IDisposable
         }
         finally
         {
+            if (decodedInput is not null) ConversionActionHelper.DeleteIfExists(decodedInput);
             monitorStop.Cancel();
             try { await monitorTask.ConfigureAwait(false); } catch (OperationCanceledException) { }
         }

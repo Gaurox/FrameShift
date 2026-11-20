@@ -59,6 +59,7 @@ public sealed class CropImageAction : IFrameShiftAction
 
         try
         {
+            SafeImageReader.RequireStillImage(request.InputPath);
             var arguments = BuildArguments(request.InputPath, outputPath, sourceExtension, crop);
             var result = await _ffmpegRunner.RunAsync(
                 ffmpegPath,
@@ -116,8 +117,8 @@ public sealed class CropImageAction : IFrameShiftAction
             "-progress", "pipe:1",
             "-nostats",
             "-y",
-            "-i", inputPath,
-            "-vf", $"crop={crop.Width}:{crop.Height}:{crop.X}:{crop.Y}",
+            "-f", "image2", "-pattern_type", "none", "-i", inputPath,
+            "-vf", $"crop={crop.Width}:{crop.Height}:{crop.X}:{crop.Y}:exact=1",
             "-frames:v", "1"
         };
 

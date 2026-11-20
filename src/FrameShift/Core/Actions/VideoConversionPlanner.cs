@@ -114,7 +114,7 @@ public static class VideoConversionPlanner
         {
             mapArgs.Add("-map");
             mapArgs.Add("0:s?");
-            subtitleArgs.AddRange(["-c:s", "copy"]);
+            AddMatroskaSubtitleCodecs(subtitleArgs, probe);
         }
         else if (targetId is "mp4" or "m4v" or "mov")
         {
@@ -322,7 +322,7 @@ public static class VideoConversionPlanner
         {
             mapArgs.Add("-map");
             mapArgs.Add("0:s?");
-            subtitleArgs.AddRange(["-c:s", "copy"]);
+            AddMatroskaSubtitleCodecs(subtitleArgs, probe);
         }
         else if (targetId is "mp4" or "m4v" or "mov")
         {
@@ -371,6 +371,18 @@ public static class VideoConversionPlanner
         }
 
         return (mapArgs, subtitleArgs, warnings);
+    }
+
+    private static void AddMatroskaSubtitleCodecs(List<string> args, MediaProbeResult probe)
+    {
+        args.AddRange(["-c:s", "copy"]);
+        var index = 0;
+        foreach (var subtitle in probe.Streams.Where(stream => stream.CodecType == "subtitle"))
+        {
+            if (subtitle.CodecName == "mov_text")
+                args.AddRange([$"-c:s:{index}", "srt"]);
+            index++;
+        }
     }
 
     private static bool IsTextSubtitle(string? codecName)

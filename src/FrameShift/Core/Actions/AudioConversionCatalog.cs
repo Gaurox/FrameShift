@@ -66,6 +66,11 @@ public static class AudioConversionCatalog
         return Profiles[0];
     }
 
+    public static bool IsEditableExtension(string extension) =>
+        IsSupportedSourceExtension(extension) || NormalizeSourceExtension(extension) is ".aac" or ".wma";
+
+    public static string EditableFormatsText => ".mp3, .wav, .wave, .flac, .m4a, .ogg, .aac, .wma";
+
     public static bool IsSupportedSourceExtension(string extension)
     {
         var normalized = NormalizeSourceExtension(extension);

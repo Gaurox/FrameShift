@@ -29,6 +29,13 @@ internal static class SafeImageReader
     public static Image<TPixel> Load<TPixel>(string path)
         where TPixel : unmanaged, IPixel<TPixel> => SharpImage.Load<TPixel>(Options, path);
 
+    public static void RequireStillImage(string path)
+    {
+        if (Path.GetExtension(path).ToLowerInvariant() is ".webp" or ".png" &&
+            Identify(path).FrameMetadataCollection.Count > 1)
+            throw new InvalidOperationException(L.Get("Image_AnimatedInputUnsupported"));
+    }
+
     public static ImageInfo Identify(string path) => SharpImage.Identify(Options, path);
 
     public static Image<TPixel> LoadFirstFrame<TPixel>(string path)

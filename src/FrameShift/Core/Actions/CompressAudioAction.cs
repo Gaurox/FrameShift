@@ -44,9 +44,9 @@ public sealed class CompressAudioAction : IFrameShiftAction
         }
 
         var sourceExtension = NormalizeExtension(Path.GetExtension(request.InputPath));
-        if (!AudioConversionCatalog.IsSupportedSourceExtension(sourceExtension))
+        if (!AudioConversionCatalog.IsEditableExtension(sourceExtension))
         {
-            return new ActionExecutionResult(false, MediaActionMessages.UnsupportedSourceFormat(sourceExtension, AudioConversionCatalog.GetSupportedSourceFormatsText()));
+            return new ActionExecutionResult(false, MediaActionMessages.UnsupportedSourceFormat(sourceExtension, AudioConversionCatalog.EditableFormatsText));
         }
 
         if (!CompressAudioSettings.TryFromOptions(request.Options, out var settings, out var settingsError) || settings is null)
@@ -86,22 +86,6 @@ public sealed class CompressAudioAction : IFrameShiftAction
         var channels = probe.PrimaryAudioChannels > 0 ? probe.PrimaryAudioChannels : FallbackChannels;
         var durationSeconds = probe.Duration.Value.TotalSeconds;
 
-        AudioEncodingPlan plan;
-        try
-        {
-            plan = settings.TargetBytes.HasValue
-                ? BuildTargetSizePlan(sourceExtension, settings.TargetBytes.Value, durationSeconds, sampleRate, channels)
-                : BuildPresetPlan(sourceExtension, settings.ProfileId, sampleRate, channels);
-        }
-        catch (InvalidOperationException ex)
-        {
-            var message = string.IsNullOrWhiteSpace(ex.Message)
-                ? MediaActionMessages.Failed(Descriptor.DisplayName)
-                : ex.Message;
-            request.ProgressReporter?.ReportState("failed", message);
-            return new ActionExecutionResult(false, message);
-        }
-
         var outputExtension = sourceExtension == ".wave" ? ".wav" : sourceExtension;
         using var output = OutputOperation.ForFile(OutputPathHelper.GetOutputPath(request.InputPath, settings.OutputSuffix, outputExtension));
         var outputPath = output.WorkingPath;
@@ -111,32 +95,53 @@ public sealed class CompressAudioAction : IFrameShiftAction
 
         try
         {
-            var arguments = BuildArguments(request.InputPath, outputPath, plan);
-            var result = await _ffmpegRunner.RunAsync(
-                ffmpegPath,
-                arguments,
-                probe.Duration,
-                request.ProgressReporter,
-                request.InputPath,
-                Descriptor.DisplayName,
-                "CPU",
-                cancellationToken).ConfigureAwait(false);
-
-            if (result.Canceled)
+            if (settings.TargetBytes is long ceiling && new FileInfo(request.InputPath).Length <= ceiling)
             {
-                ConversionActionHelper.DeleteIfExists(outputPath);
-                request.ProgressReporter?.ReportState("canceled", L.Get("CompressAudioAction_Canceled_437433cc"));
-                return new ActionExecutionResult(false, MediaActionMessages.OperationCanceled(Descriptor.DisplayName), null, true, result.CancellationScope);
+                await using (var source = File.OpenRead(request.InputPath))
+                await using (var destination = File.Create(outputPath))
+                    await source.CopyToAsync(destination, cancellationToken).ConfigureAwait(false);
+                return ConversionActionHelper.CompleteOutput(output, request, Descriptor.DisplayName, cancellationToken);
             }
 
-            if (result.ExitCode != 0)
+            var budget = settings.TargetBytes;
+            for (var attempt = 0; ; attempt++)
             {
-                ConversionActionHelper.DeleteIfExists(outputPath);
-                var failureMessage = ConversionActionHelper.GetFriendlyFfmpegError(result.StandardError, MediaActionMessages.FfmpegFailure("audio"));
-                request.ProgressReporter?.ReportState("failed", failureMessage);
-                return new ActionExecutionResult(false, failureMessage, null, false);
-            }
+                var plan = budget.HasValue
+                    ? BuildTargetSizePlan(sourceExtension, budget.Value, durationSeconds, sampleRate, channels)
+                    : BuildPresetPlan(sourceExtension, settings.ProfileId, sampleRate, channels);
+                var arguments = BuildArguments(request.InputPath, outputPath, plan);
+                var result = await _ffmpegRunner.RunAsync(
+                    ffmpegPath,
+                    arguments,
+                    probe.Duration,
+                    request.ProgressReporter,
+                    request.InputPath,
+                    Descriptor.DisplayName,
+                    "CPU",
+                    cancellationToken).ConfigureAwait(false);
 
+                if (result.Canceled)
+                {
+                    ConversionActionHelper.DeleteIfExists(outputPath);
+                    request.ProgressReporter?.ReportState("canceled", L.Get("CompressAudioAction_Canceled_437433cc"));
+                    return new ActionExecutionResult(false, MediaActionMessages.OperationCanceled(Descriptor.DisplayName), null, true, result.CancellationScope);
+                }
+
+                if (result.ExitCode != 0)
+                {
+                    ConversionActionHelper.DeleteIfExists(outputPath);
+                    var failureMessage = ConversionActionHelper.GetFriendlyFfmpegError(result.StandardError, MediaActionMessages.FfmpegFailure("audio"));
+                    request.ProgressReporter?.ReportState("failed", failureMessage);
+                    return new ActionExecutionResult(false, failureMessage, null, false);
+                }
+
+                if (settings.TargetBytes is not long limit) break;
+                var actual = new FileInfo(outputPath).Length;
+                if (actual <= limit) break;
+                if (attempt >= 3)
+                    throw new InvalidOperationException(MediaActionMessages.CompressAudioTargetTooSmall());
+                budget = (long)(budget!.Value * (limit / (double)actual) * 0.9);
+            }
             return ConversionActionHelper.CompleteOutput(output, request, Descriptor.DisplayName, cancellationToken);
         }
         catch (OperationCanceledException)
@@ -184,7 +189,10 @@ public sealed class CompressAudioAction : IFrameShiftAction
                 "-b:a", profileId == CompressAudioSettings.ProfileHigh ? "192k" : profileId == CompressAudioSettings.ProfileBalanced ? "128k" : "96k",
                 "-ar", rateArg, "-ac", chArg
             }),
-            ".m4a" => new AudioEncodingPlan("Audio", "aac", new[]
+            ".wma" => new AudioEncodingPlan("Audio", "wmav2",
+                ["-b:a", profileId == CompressAudioSettings.ProfileSmall ? "96k" : "160k",
+                 "-ar", "44100", "-ac", targetChannels == 1 ? "1" : "2"]),
+            ".aac" or ".m4a" => new AudioEncodingPlan("Audio", "aac", new[]
             {
                 "-b:a", profileId == CompressAudioSettings.ProfileHigh ? "160k" : profileId == CompressAudioSettings.ProfileBalanced ? "128k" : "96k",
                 "-ar", rateArg, "-ac", chArg
@@ -200,7 +208,7 @@ public sealed class CompressAudioAction : IFrameShiftAction
                 "-ar", rateArg, "-ac", chArg
             }),
             ".wav" or ".wave" => new AudioEncodingPlan("Audio",
-                profileId == CompressAudioSettings.ProfileHigh ? "adpcm_ms" : "adpcm_ima_wav",
+                targetChannels > 2 ? "pcm_s24le" : profileId == CompressAudioSettings.ProfileHigh ? "adpcm_ms" : "adpcm_ima_wav",
                 new[] { "-ar", rateArg, "-ac", chArg }),
             _ => throw new NotSupportedException(L.Format("CompressAudioAction_Unsupported_audio_format_0_for_compr_bdaaa2b6",extension))
         };
@@ -208,7 +216,7 @@ public sealed class CompressAudioAction : IFrameShiftAction
 
     private static AudioEncodingPlan BuildTargetSizePlan(string extension, long targetBytes, double durationSeconds, int sampleRate, int channels)
     {
-        var totalKbps = (int)Math.Floor(targetBytes * 8.0 / durationSeconds / 1000.0 * 0.97);
+        var totalKbps = (int)Math.Floor(Math.Max(0, targetBytes - (extension == ".ogg" ? 4096 : 1024)) * 8.0 / durationSeconds / 1000.0 * 0.97);
         if (totalKbps < MinTargetKbps)
         {
             throw new InvalidOperationException(MediaActionMessages.CompressAudioTargetTooSmall());
@@ -227,7 +235,13 @@ public sealed class CompressAudioAction : IFrameShiftAction
             targetRate = sampleRate;
         }
 
-        var bitrateArg = $"{totalKbps}k";
+        var codecMaxKbps = extension switch
+        {
+            ".mp3" => targetRate <= 24000 ? 160 : 320,
+            ".ogg" => Math.Max(48, 240 * targetChannels * targetRate / 44100),
+            _ => 512 * targetChannels
+        };
+        var bitrateArg = $"{Math.Min(totalKbps, codecMaxKbps)}k";
         var rateArg = targetRate.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var chArg = targetChannels.ToString(System.Globalization.CultureInfo.InvariantCulture);
 

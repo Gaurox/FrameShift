@@ -136,7 +136,7 @@ public sealed class RifeInterpolateVideoAction : IFrameShiftAction
         try
         {
             var nvencAvailable = await _ffmpegRunner.IsEncoderAvailableAsync(ffmpegPath, "h264_nvenc", cancellationToken).ConfigureAwait(false);
-            var encodePlan = BuildEncodePlan(sourceExtension, nvencAvailable);
+            var encodePlan = BuildEncodePlan(sourceExtension, nvencAvailable && probe.DisplayVideoWidth >= 160 && probe.DisplayVideoHeight >= 96);
 
             var pipelineMode = ResolvePipelineMode(requestedPipeline, settings.TargetMultiplier);
             if (pipelineMode == "rawvideo")
@@ -176,7 +176,7 @@ public sealed class RifeInterpolateVideoAction : IFrameShiftAction
                     WritePerformanceReport(rawResult.Report, "RifeRawVideoPerformanceReport_latest.txt");
                     return ConversionActionHelper.CompleteOutput(output, request, Descriptor.DisplayName, cancellationToken);
                 }
-                catch (Exception ex) when (!string.Equals(requestedPipeline, "rawvideo", StringComparison.OrdinalIgnoreCase))
+                catch (Exception ex) when (ex is not OperationCanceledException && !string.Equals(requestedPipeline, "rawvideo", StringComparison.OrdinalIgnoreCase))
                 {
                     ConversionActionHelper.DeleteIfExists(outputPath);
                     request.Logger.Log($"Rawvideo pipeline failed in auto mode. Falling back to BMP pipeline. {ex.Message}");
@@ -223,7 +223,7 @@ public sealed class RifeInterpolateVideoAction : IFrameShiftAction
             request.ProgressReporter?.ReportProgress(20, request.InputPath, Descriptor.DisplayName, L.Get("RifeInterpolateVideoAction_Extracting_source_frames_87f89abc"));
             request.ProgressReporter?.ReportState("processing", L.Get("RifeInterpolateVideoAction_Extracting_source_frames_87f89abc"));
 
-            var extractArguments = BuildExtractArguments(request.InputPath, Path.Combine(extractedFramesDirectory, TempFramePattern));
+            var extractArguments = BuildExtractArguments(request.InputPath, Path.Combine(extractedFramesDirectory, TempFramePattern), probe);
             var extractionStopwatch = Stopwatch.StartNew();
             var extractionResult = await _ffmpegRunner.RunAsync(
                 ffmpegPath,
@@ -321,7 +321,7 @@ public sealed class RifeInterpolateVideoAction : IFrameShiftAction
                 encodePlan,
                 probe.HasAudio,
                 settings,
-                probe.PrimaryAudioSampleRate > 0 ? probe.PrimaryAudioSampleRate : FallbackSampleRate);
+                probe.PrimaryAudioSampleRate > 0 ? probe.PrimaryAudioSampleRate : FallbackSampleRate, probe);
             var reconstructionStopwatch = Stopwatch.StartNew();
             var encodeResult = await _ffmpegRunner.RunAsync(
                 ffmpegPath,
@@ -350,7 +350,7 @@ public sealed class RifeInterpolateVideoAction : IFrameShiftAction
                     fallbackPlan,
                     probe.HasAudio,
                     settings,
-                    probe.PrimaryAudioSampleRate > 0 ? probe.PrimaryAudioSampleRate : FallbackSampleRate);
+                    probe.PrimaryAudioSampleRate > 0 ? probe.PrimaryAudioSampleRate : FallbackSampleRate, probe);
                 reconstructionStopwatch = Stopwatch.StartNew();
                 encodeResult = await _ffmpegRunner.RunAsync(
                     ffmpegPath,
@@ -434,7 +434,7 @@ public sealed class RifeInterpolateVideoAction : IFrameShiftAction
         }
     }
 
-    internal static IReadOnlyList<string> BuildExtractArguments(string inputPath, string outputPattern)
+    internal static IReadOnlyList<string> BuildExtractArguments(string inputPath, string outputPattern, MediaProbeResult? probe = null)
     {
         return
         [
@@ -449,7 +449,7 @@ public sealed class RifeInterpolateVideoAction : IFrameShiftAction
             "-an",
             "-sn",
             "-dn",
-            "-fps_mode", "passthrough",
+            .. AiVideoTimeline.Decode(probe), "-fps_mode", "passthrough",
             "-c:v", "bmp",
             outputPattern
         ];
@@ -463,87 +463,52 @@ public sealed class RifeInterpolateVideoAction : IFrameShiftAction
         RifeEncodePlan plan,
         bool hasAudio,
         RifeInterpolateVideoSettings settings,
-        int sampleRate)
+        int sampleRate, MediaProbeResult? probe = null)
     {
-        var fpsText = targetFps.ToString("0.###", CultureInfo.InvariantCulture);
-        if (settings.PreservesAudio && hasAudio)
-        {
-            if (settings.IsSlowMotion)
-            {
-                var audioFilter = BuildSlowMotionAudioFilter(settings, sampleRate);
-                return
-                [
-                    "-hide_banner",
-                    "-loglevel", "error",
-                    "-stats_period", "0.25",
-                    "-progress", "pipe:1",
-                    "-nostats",
-                    "-y",
-                    "-framerate", fpsText,
-                    "-start_number", "1",
-                    "-i", Path.Combine(interpolatedFramesDirectory, TempFramePattern),
-                    "-i", sourceVideoPath,
-                    "-filter_complex", $"[1:a]{audioFilter}[a]",
-                    "-map", "0:v:0",
-                    "-map", "[a]",
-                    "-c:v", plan.VideoCodec,
-                    .. plan.VideoArgs,
-                    .. GetAudioCodecArgs(Path.GetExtension(outputPath)),
-                    "-shortest",
-                    outputPath
-                ];
-            }
-
-            return
-            [
-                "-hide_banner",
-                "-loglevel", "error",
-                "-stats_period", "0.25",
-                "-progress", "pipe:1",
-                "-nostats",
-                "-y",
-                "-framerate", fpsText,
-                "-start_number", "1",
-                "-i", Path.Combine(interpolatedFramesDirectory, TempFramePattern),
-                "-i", sourceVideoPath,
-                "-map", "0:v:0",
-                "-map", "1:a?",
-                "-c:v", plan.VideoCodec,
-                .. plan.VideoArgs,
-                "-c:a", "copy",
-                "-shortest",
-                outputPath
-            ];
-        }
-
-        return
+        List<string> arguments =
         [
-            "-hide_banner",
-            "-loglevel", "error",
-            "-stats_period", "0.25",
-            "-progress", "pipe:1",
-            "-nostats",
-            "-y",
-            "-framerate", fpsText,
-            "-start_number", "1",
-            "-i", Path.Combine(interpolatedFramesDirectory, TempFramePattern),
-            "-map", "0:v:0",
-            "-c:v", plan.VideoCodec,
-            .. plan.VideoArgs,
-            outputPath
+            "-hide_banner", "-loglevel", "error", "-nostats", "-y",
+            .. AiVideoTimeline.Offset(probe, settings.PlaybackDivisor),
+            "-stats_period", "0.25", "-progress", "pipe:1",
+            "-framerate", targetFps.ToString("0.###", CultureInfo.InvariantCulture),
+            "-start_number", "1", "-i", Path.Combine(interpolatedFramesDirectory, TempFramePattern),
+            "-i", sourceVideoPath, "-map", "0:v:0",
+            "-c:v", plan.VideoCodec, .. plan.VideoArgs,
+            .. AiVideoTimeline.Output(probe, settings.TargetMultiplier - 1)
         ];
+        AddAuxiliaryStreams(arguments, outputPath, hasAudio, settings, sampleRate, probe);
+        arguments.Add(outputPath);
+        return arguments;
     }
 
-    internal static string BuildSlowMotionAudioFilter(RifeInterpolateVideoSettings settings, int sampleRate)
+    internal static void AddAuxiliaryStreams(List<string> args, string outputPath, bool hasAudio,
+        RifeInterpolateVideoSettings settings, int sampleRate, MediaProbeResult? probe)
     {
-        var speedFactor = 1d / settings.PlaybackDivisor;
-        if (settings.KeepPitch)
+        if (hasAudio && settings.PreservesAudio)
         {
-            return ChangeAudioSpeedAction.BuildAtempoChain(speedFactor);
+            args.AddRange(["-map", "1:a?"]);
+            if (settings.IsSlowMotion)
+            {
+                var tracks = probe?.Streams.Where(stream => stream.CodecType == "audio").ToArray() ?? [];
+                var speed = new ChangeSpeedSettings(1d / settings.PlaybackDivisor, settings.KeepPitch);
+                for (int index = 0; index < Math.Max(1, tracks.Length); index++)
+                {
+                    var rate = index < tracks.Length && tracks[index].SampleRate > 0 ? tracks[index].SampleRate : sampleRate;
+                    var delay = index < tracks.Length ? ChangeVideoSpeedAction.AudioDelay(tracks[index], probe!.FormatStartSeconds) : 0;
+                    args.AddRange([$"-filter:a:{index}", ChangeVideoSpeedAction.BuildAudioFilter(rate, speed, delay)]);
+                }
+                args.AddRange(GetAudioCodecArgs(Path.GetExtension(outputPath)));
+            }
+            else args.AddRange(["-c:a", "copy"]);
         }
-
-        var targetRate = Math.Max(1000, (int)Math.Round(sampleRate * speedFactor));
-        return $"asetrate={targetRate},aresample={sampleRate}";
+        args.AddRange(["-map", "1:s?", "-c:s", "copy"]);
+        if (settings.IsSlowMotion && probe?.HasSubtitles == true)
+        {
+            var scale = settings.PlaybackDivisor;
+            args.AddRange(["-bsf:s", $"setts=pts=PTS*{scale}:dts=DTS*{scale}:duration=DURATION*{scale}"]);
+        }
+        if (Path.GetExtension(outputPath).Equals(".mkv", StringComparison.OrdinalIgnoreCase))
+            args.AddRange(["-map", "1:t?", "-c:t", "copy"]);
     }
 
     internal static IReadOnlyList<string> GetAudioCodecArgs(string extension)

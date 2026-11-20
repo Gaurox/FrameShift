@@ -141,7 +141,7 @@ internal sealed class RemoveNoiseVideoAction : IFrameShiftAction, IDisposable
                 {
                     "-hide_banner", "-loglevel", "error",
                     "-i", request.InputPath,
-                    "-vn", "-c:a", "pcm_s16le",
+                    "-map", "0:a:0", "-vn", "-c:a", "pcm_s16le",
                     tempExtractedWav
                 };
 
@@ -190,7 +190,7 @@ internal sealed class RemoveNoiseVideoAction : IFrameShiftAction, IDisposable
                 {
                     "-hide_banner", "-loglevel", "error",
                     "-i", request.InputPath,
-                    "-filter_complex", "[0:a]pan=mono|c0=c0[L];[0:a]pan=mono|c0=c1[R]",
+                    "-filter_complex", "[0:a:0]pan=mono|c0=c0[L];[0:a:0]pan=mono|c0=c1[R]",
                     "-map", "[L]", "-c:a", "pcm_s16le", tempExtractedWavL,
                     "-map", "[R]", "-c:a", "pcm_s16le", tempExtractedWavR
                 };
@@ -251,9 +251,10 @@ internal sealed class RemoveNoiseVideoAction : IFrameShiftAction, IDisposable
             publication = OutputOperation.ForFile(OutputPathHelper.GetOutputPath(request.InputPath, "_clean"));
                 outputPath = publication.WorkingPath;
 
-            var remuxArgs = processStereo
-                ? BuildRemuxArgsStereo(request.InputPath, tempCleanWavL!, tempCleanWavR!, outputPath, remuxAudioCodec)
-                : BuildRemuxArgs(request.InputPath, cleanAudioForRemux, outputPath, remuxAudioCodec);
+            var audioStream = probe.Streams.FirstOrDefault(stream => stream.CodecType == "audio");
+            var remuxArgs = BuildRemuxArgs(request.InputPath,
+                processStereo ? tempCleanWavL! : cleanAudioForRemux, processStereo ? tempCleanWavR : null,
+                outputPath, remuxAudioCodec, ChangeVideoSpeedAction.AudioDelay(audioStream, probe.FormatStartSeconds));
 
             var remuxResult = await _ffmpegRunner
                 .RunAsync(ffmpegPath, remuxArgs, probe.Duration, null, request.InputPath, Descriptor.DisplayName, "CPU", linked.Token)
@@ -307,70 +308,34 @@ internal sealed class RemoveNoiseVideoAction : IFrameShiftAction, IDisposable
         }
     }
 
-    private static string[] BuildRemuxArgs(
-        string videoPath,
-        string cleanAudioPath,
-        string outputPath,
-        string audioCodec)
+    internal static string[] BuildRemuxArgs(
+        string videoPath, string cleanAudioPath, string? rightChannelPath,
+        string outputPath, string audioCodec, double audioDelay)
     {
         var args = new List<string>
         {
-            "-hide_banner", "-loglevel", "error",
-            "-stats_period", "0.25",
-            "-progress", "pipe:1",
-            "-nostats",
-            "-i", videoPath,
-            "-i", cleanAudioPath,
-            "-map", "0:v",
-            "-map", "0:s?",
-            "-map", "1:a",
-            "-c:v", "copy",
-            "-c:a", audioCodec,
-            "-ar", "48000",
-            "-ac", "1"
+            "-hide_banner", "-loglevel", "error", "-stats_period", "0.25",
+            "-progress", "pipe:1", "-nostats", "-i", videoPath
         };
-
-        if (RemoveNoiseVideoSettings.RemuxAudioNeedsBitrateArg(audioCodec))
+        void AddCleanInput(string path)
         {
-            args.Add("-b:a");
-            args.Add("192k");
+            args.AddRange(["-itsoffset", audioDelay.ToString("0.#########", System.Globalization.CultureInfo.InvariantCulture),
+                "-i", path]);
+        }
+        AddCleanInput(cleanAudioPath);
+        bool stereo = rightChannelPath is not null;
+        if (rightChannelPath is not null)
+        {
+            AddCleanInput(rightChannelPath);
+            args.AddRange(["-filter_complex", "[1:a][2:a]join=inputs=2:channel_layout=stereo[aout]"]);
         }
 
-        args.Add(outputPath);
-        return args.ToArray();
-    }
-
-    private static string[] BuildRemuxArgsStereo(
-        string videoPath,
-        string cleanAudioPathL,
-        string cleanAudioPathR,
-        string outputPath,
-        string audioCodec)
-    {
-        var args = new List<string>
-        {
-            "-hide_banner", "-loglevel", "error",
-            "-stats_period", "0.25",
-            "-progress", "pipe:1",
-            "-nostats",
-            "-i", videoPath,
-            "-i", cleanAudioPathL,
-            "-i", cleanAudioPathR,
-            "-filter_complex", "[1:a][2:a]join=inputs=2:channel_layout=stereo[aout]",
-            "-map", "0:v",
-            "-map", "0:s?",
-            "-map", "[aout]",
-            "-c:v", "copy",
-            "-c:a", audioCodec,
-            "-ar", "48000",
-            "-ac", "2"
-        };
-
+        args.AddRange(["-map", "0:v", "-map", stereo ? "[aout]" : "1:a:0",
+            "-map", "0:a", "-map", "-0:a:0", "-map", "0:s?", "-map", "0:t?",
+            "-map_metadata:s:a:0", "0:s:a:0", "-c", "copy", "-c:a:0", audioCodec,
+            "-ar:a:0", "48000", "-ac:a:0", stereo ? "2" : "1"]);
         if (RemoveNoiseVideoSettings.RemuxAudioNeedsBitrateArg(audioCodec))
-        {
-            args.Add("-b:a");
-            args.Add("256k");
-        }
+            args.AddRange(["-b:a:0", stereo ? "256k" : "192k"]);
 
         args.Add(outputPath);
         return args.ToArray();

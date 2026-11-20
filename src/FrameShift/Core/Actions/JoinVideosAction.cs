@@ -336,7 +336,7 @@ public sealed class JoinVideosAction : IFrameShiftAction
             builder.Append('[').Append(index).Append(":V:0]")
                 .Append("settb=AVTB,setpts=PTS-STARTPTS,fps=").Append(plan.TargetFrameRate)
                 .Append(",scale=").Append(plan.TargetWidth).Append(':').Append(plan.TargetHeight)
-                .Append(":force_original_aspect_ratio=decrease,pad=").Append(plan.TargetWidth).Append(':').Append(plan.TargetHeight)
+                .Append(":force_original_aspect_ratio=decrease:reset_sar=1,pad=").Append(plan.TargetWidth).Append(':').Append(plan.TargetHeight)
                 .Append(":(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p[v")
                 .Append(index).Append("];\n");
 

@@ -29,9 +29,14 @@ internal static class InterpolateVideoPlanner
         string inputPath,
         string outputPath,
         InterpolateVideoSettings settings,
-        InterpolateVideoPlan plan)
+        InterpolateVideoPlan plan,
+        double videoDurationSeconds)
     {
         var fpsCulture = settings.TargetFps.ToString("0.###", CultureInfo.InvariantCulture);
+
+        // minterpolate needs future frames to emit the final source interval, even on a one-frame clip.
+        var duration = videoDurationSeconds.ToString("0.#########", CultureInfo.InvariantCulture);
+        var filter = $"tpad=stop_mode=clone:stop=2,minterpolate=fps={fpsCulture},trim=duration={duration}";
 
         return
         [
@@ -42,7 +47,10 @@ internal static class InterpolateVideoPlanner
             "-nostats",
             "-y",
             "-i", inputPath,
-            "-vf", $"minterpolate=fps={fpsCulture}",
+            "-map", "0:V:0", "-map", "0:a?", "-map", "0:s?",
+            "-c:s", "copy",
+            .. (System.IO.Path.GetExtension(outputPath).Equals(".mkv", StringComparison.OrdinalIgnoreCase) ? new[] { "-map", "0:t?", "-c:t", "copy" } : Array.Empty<string>()),
+            "-vf", filter,
             "-c:v", plan.VideoCodec,
             .. plan.VideoArgs,
             "-c:a", "copy",

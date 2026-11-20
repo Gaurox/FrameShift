@@ -156,6 +156,8 @@ public sealed class ChangeVideoSpeedAction : IFrameShiftAction
 
         var setPtsFactor = (1.0 / settings.SpeedFactor).ToString("0.#########", CultureInfo.InvariantCulture);
         var videoFilter = $"settb=AVTB,setpts={setPtsFactor}*PTS";
+        if (extension is not (".webm" or ".avi"))
+            videoFilter += "," + ConversionActionHelper.EvenDimensionPad;
         args.AddRange(["-map", "0:V", "-vf", videoFilter]);
 
         for (var index = 0; index < audioStreams.Count; index++)

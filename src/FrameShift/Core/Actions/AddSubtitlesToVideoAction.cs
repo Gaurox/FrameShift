@@ -320,7 +320,10 @@ public sealed class AddSubtitlesToVideoAction : IFrameShiftAction
 
         arguments.AddRange(plan.MapArgs);
         arguments.Add("-dn");
-        arguments.AddRange(["-vf", BuildAssVideoFilter(assSubtitleFilePath)]);
+        var filter = BuildAssVideoFilter(assSubtitleFilePath);
+        if (plan.VideoCodec is "libx264" or "h264_nvenc")
+            filter += "," + ConversionActionHelper.EvenDimensionPad;
+        arguments.AddRange(["-vf", filter]);
         arguments.AddRange(["-c:v", plan.VideoCodec]);
         arguments.AddRange(plan.VideoArgs);
 

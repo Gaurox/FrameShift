@@ -61,7 +61,7 @@ internal sealed class UpscaleRawVideoPipeline
             ? (int)Math.Min(int.MaxValue, frameCount)
             : Math.Max(1, (int)Math.Round(probe.Duration.Value.TotalSeconds * probe.VideoFrameRate.Value));
 
-        var decodeArguments = BuildDecodeArguments(sourceVideoPath);
+        var decodeArguments = BuildDecodeArguments(sourceVideoPath, probe);
         var encodeArguments = BuildEncodeArguments(
             sourceVideoPath,
             outputPath,
@@ -71,7 +71,7 @@ internal sealed class UpscaleRawVideoPipeline
             videoCodec,
             videoArgs,
             probe.HasAudio,
-            transcodeAudio);
+            transcodeAudio, probe);
 
 
         FfmpegRunner.RawVideoProcess? decoder = null;
@@ -168,7 +168,7 @@ internal sealed class UpscaleRawVideoPipeline
         }
     }
 
-    internal static IReadOnlyList<string> BuildDecodeArguments(string sourceVideoPath) =>
+    internal static IReadOnlyList<string> BuildDecodeArguments(string sourceVideoPath, MediaProbeResult? probe = null) =>
     [
         "-hide_banner",
         "-loglevel", "error",
@@ -178,7 +178,7 @@ internal sealed class UpscaleRawVideoPipeline
         "-an",
         "-sn",
         "-dn",
-        "-fps_mode", "passthrough",
+        .. AiVideoTimeline.Decode(probe), "-fps_mode", "passthrough",
         "-pix_fmt", "rgb24",
         "-f", "rawvideo",
         "-"
@@ -193,11 +193,11 @@ internal sealed class UpscaleRawVideoPipeline
         string videoCodec,
         IReadOnlyList<string> videoArgs,
         bool hasAudio,
-        bool transcodeAudio)
+        bool transcodeAudio, MediaProbeResult? probe = null)
     {
         var sizeText = $"{width}x{height}";
-        var arguments = new List<string>
-        {
+        List<string> arguments =
+        [
             "-hide_banner",
             "-loglevel", "error",
             "-nostats",
@@ -205,11 +205,12 @@ internal sealed class UpscaleRawVideoPipeline
             "-f", "rawvideo",
             "-pix_fmt", "rgb24",
             "-video_size", sizeText,
+            .. AiVideoTimeline.Offset(probe),
             "-framerate", frameRate.ToString("0.###", CultureInfo.InvariantCulture),
             "-i", "-",
             "-i", sourceVideoPath,
             "-map", "0:v:0"
-        };
+        ];
 
         if (hasAudio)
         {
@@ -234,7 +235,10 @@ internal sealed class UpscaleRawVideoPipeline
             }
         }
 
-        arguments.Add("-shortest");
+        arguments.AddRange(["-map", "1:s?", "-c:s", "copy"]);
+        if (Path.GetExtension(outputPath).Equals(".mkv", StringComparison.OrdinalIgnoreCase))
+            arguments.AddRange(["-map", "1:t?", "-c:t", "copy"]);
+        arguments.AddRange(AiVideoTimeline.Output(probe));
         arguments.Add(outputPath);
         return arguments;
     }

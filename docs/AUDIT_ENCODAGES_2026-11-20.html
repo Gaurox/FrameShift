@@ -1,0 +1,827 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FrameShift — Audit des encodages</title><style>body{font:16px/1.55 system-ui,sans-serif;max-width:1120px;margin:2em auto;padding:0 1.3em;color:#192a36}h1,h2,h3{line-height:1.2}h2{margin-top:1.8em}h3{margin:.25em 0}article{padding:1em 0;border-top:1px solid #c9d4d9}small{color:#375667}table{border-collapse:collapse;width:100%;font-size:.86em}td,th{padding:.5em;text-align:left;border-bottom:1px solid #ccd6da;vertical-align:top;overflow-wrap:anywhere}th{background:#e9f1f4}a{color:#005b85}input{padding:.6em;width:min(85%,35em)}summary{cursor:pointer;padding:.5em 0}p{max-width:92ch}@media print{input,label{display:none}}</style><main><h1>FrameShift — Audit des encodages par format</h1><p>20 novembre 2026 · Windows x64 · FrameShift 1.24.1 · révision <code>ba18356</code> · FFmpeg et FFprobe livrés avec le projet, version 2026-10-29-git-31ba826726.</p>
+<h2>Résultat</h2><p>800 appels à 38 actions du moteur et 7 essais isolés du remux de débruitage. Le défaut le plus grave est un export déclaré réussi sans aucune image décodable. Les autres pertes silencieuses concernent notamment les pistes audio, les sous-titres et les animations WebP.</p><h2>Constats et corrections proposées</h2>
+<article><small>Priorité haute</small><h3>L’interpolation classique peut publier un fichier sans image</h3><p>Un MP4 silencieux de deux images à 25 i/s, interpolé à 50 i/s, donne un fichier de 262 octets sans aucune piste. Sur trois extraits courts avec son (MKV, AVI et WebM), le conteneur de sortie contient une piste déclarée vidéo mais aucune image décodable. L’action annonce sa réussite dans les quatre cas.</p><p><strong>Correction proposée.</strong> Gérer explicitement les bords du filtre minterpolate. Avant publication, vérifier que la sortie contient des images décodables. Tester des clips de une, deux et trois images, avec et sans son.</p><small><a href="../src/FrameShift/Core/Actions/InterpolateVideoPlanner.cs">InterpolateVideoPlanner.cs</a> · <a href="../src/FrameShift/Core/Actions/InterpolateVideoAction.cs">InterpolateVideoAction.cs</a></small></article>
+<article><small>Priorité haute</small><h3>Des pistes disparaissent pendant l’interpolation ou l’agrandissement</h3><p>Sur un MKV avec deux pistes audio, l’interpolation classique en garde une. Sur un MP4 avec sous-titres mov_text, l’interpolation classique, l’interpolation RIFE ×2 et l’agrandissement IA ×2 suppriment la piste de sous-titres. Les trois opérations annoncent un succès. RIFE et l’agrandissement conservent bien les deux pistes audio du MKV témoin.</p><p><strong>Correction proposée.</strong> Mapper explicitement les pistes compatibles, adapter les horodatages lorsque la durée change et annoncer les exclusions avant l’export. Tester nombre, type et synchronisation des pistes.</p><small><a href="../src/FrameShift/Core/Actions/InterpolateVideoPlanner.cs">InterpolateVideoPlanner.cs</a> · <a href="../src/FrameShift/Core/Actions/RifeInterpolateVideoAction.cs">RifeInterpolateVideoAction.cs</a> · <a href="../src/FrameShift/Core/Actions/UpscaleVideoAction.cs">UpscaleVideoAction.cs</a></small></article>
+<article><small>Priorité haute</small><h3>Un MP4 sous-titré échoue à la conversion MKV</h3><p>Même source H.264/AAC avec piste mov_text, même échec en profils universel et remux. Le plan MKV demande la copie du sous-titre. Le multiplexeur Matroska refuse mov_text. Un MP4 témoin sans ce sous-titre se convertit.</p><p><strong>Correction proposée.</strong> Choisir le codec de chaque piste selon le conteneur cible. Transcoder mov_text en SubRip pour MKV, conserver les pistes déjà compatibles et vérifier leur contenu et leurs temps.</p><small><a href="../src/FrameShift/Core/Actions/VideoConversionPlanner.cs">VideoConversionPlanner.cs</a></small></article>
+<article><small>Priorité haute</small><h3>Plusieurs exports H.264 refusent des dimensions impaires</h3><p>Un MKV H.264 4:4:4 valide de 193 × 129 échoue en conversion universelle vers MP4, M4V, MOV et MKV. Même échec en compression, rotation de 90°, changement de vitesse et incrustation de sous-titres. Le journal x264 signale une largeur indivisible par deux. L’interface présente le fichier comme illisible.</p><p><strong>Correction proposée.</strong> Définir la politique de dimensions pour le sous-échantillonnage choisi, par exemple compléter un bord en préservant le cadrage. Appliquer cette règle aux chemins CPU et GPU et journaliser la géométrie finale.</p><small><a href="../src/FrameShift/Core/Actions/ConvertVideoAction.cs">ConvertVideoAction.cs</a> · <a href="../src/FrameShift/Core/Actions/CompressVideoAction.cs">CompressVideoAction.cs</a> · <a href="../src/FrameShift/Core/Actions/RotateFlipVideoAction.cs">RotateFlipVideoAction.cs</a></small></article>
+<article><small>Priorité moyenne</small><h3>Le profil Remux accepte des combinaisons que le multiplexeur refuse</h3><p>WebM VP9/Opus → AVI et MKV H.264/AAC → AVI échouent en remux sur les échantillons. AVI MPEG-4/MP3 → M4V et MKV H.264/AAC + PCM → M4V échouent également. Pour M4V, le multiplexeur signale que le codec audio MP3 ou PCM est incompatible. Les conversions universelles témoins réussissent.</p><p><strong>Correction proposée.</strong> Valider aussi les codecs audio et le conteneur AVI. Si le remux échoue pour une incompatibilité, utiliser le repli prévu ou préciser la piste et proposer le profil universel.</p><small><a href="../src/FrameShift/Core/Actions/VideoConversionPlanner.cs">VideoConversionPlanner.cs</a> · <a href="../src/FrameShift/Core/Actions/ConvertVideoAction.cs">ConvertVideoAction.cs</a></small></article>
+<article><small>Priorité moyenne</small><h3>Cinq actions du catalogue refusent l’AAC brut et le WMA</h3><p>Compresser, inverser, couper, changer la hauteur et changer la vitesse refusent chacun un AAC et un WMA valides. Le catalogue d’actions déclare ces deux extensions pour les cinq commandes. L’équilibrage du volume traite les mêmes fichiers.</p><p><strong>Correction proposée.</strong> Aligner les filtres du catalogue, des sélecteurs et du moteur sur un jeu commun. Si la prise en charge est souhaitée, ajouter le décodage et un choix explicite de format de sortie.</p><small><a href="../src/FrameShift/Core/Actions/ActionCatalog.cs">ActionCatalog.cs</a> · <a href="../src/FrameShift/Core/Actions/AudioConversionCatalog.cs">AudioConversionCatalog.cs</a></small></article>
+<article><small>Priorité moyenne</small><h3>La compression WAV échoue en 5.1</h3><p>Un WAV PCM 24 bits, 96 kHz, six canaux échoue en profils équilibré et haute qualité. Les encodeurs ADPCM sélectionnés refusent cette configuration. Le profil petit fichier réussit et sort un canal. Le WAV mono de contrôle réussit en profil équilibré.</p><p><strong>Correction proposée.</strong> Choisir un encodage compatible avec le nombre de canaux, ou proposer explicitement un mixage. Signaler la disposition de canaux incompatible avant de lancer FFmpeg.</p><small><a href="../src/FrameShift/Core/Actions/CompressAudioAction.cs">CompressAudioAction.cs</a></small></article>
+<article><small>Priorité moyenne</small><h3>La séparation de sources refuse un OGG Vorbis valide sur ce poste</h3><p>Le lecteur Windows utilisé par la séparation renvoie 0xC00D36C4 sur l’OGG généré avec le FFmpeg livré. Les six autres extensions annoncées pour la séparation aboutissent. Le même OGG est lisible et convertible dans FrameShift.</p><p><strong>Correction proposée.</strong> Utiliser le décodage FFmpeg en repli pour fournir du PCM au séparateur. Ajouter un essai sur une installation Windows sans décodeur Vorbis système. Le débruitage mono utilise aussi AudioFileReader et mérite le même essai.</p><small><a href="../src/FrameShift/Core/AI/SeparateAudio/AudioChunkReader.cs">AudioChunkReader.cs</a> · <a href="../src/FrameShift/Core/AI/RemoveNoise/RemoveNoiseEngine.cs">RemoveNoiseEngine.cs</a></small></article>
+<article><small>Limitation à expliciter</small><h3>Les transformations WebP figent une animation</h3><p>Un WebP de deux images, dont chacune dure 500 ms, donne un WebP fixe après conversion WebP → WebP, compression, redimensionnement, recadrage et rotation. Les cinq fichiers s’ouvrent correctement et contiennent une seule image.</p><p><strong>Correction proposée.</strong> Détecter l’animation. Si l’action traite uniquement les images fixes, l’indiquer avant l’export. Pour les actions destinées aux animations, préserver le nombre d’images, les durées et le bouclage.</p><small><a href="../src/FrameShift/Core/Actions/ConvertImageAction.cs">ConvertImageAction.cs</a> · <a href="../src/FrameShift/Core/Actions/CompressImageAction.cs">CompressImageAction.cs</a></small></article>
+<article><small>Étape isolée</small><h3>Le remux du débruitage remplace toutes les pistes audio</h3><p>Avec une piste PCM de substitution à la sortie du modèle, les arguments du remux mono publiés dans RemoveNoiseVideoAction produisent un MKV à une piste audio à partir du MKV à deux pistes. Les six conteneurs témoins sont lisibles. Le modèle DeepFilterNet était absent du dossier configuré.</p><p><strong>Correction proposée.</strong> Définir quelle piste l’utilisateur débruite et recopier les pistes non traitées. Vérifier aussi la variante stéréo et les sous-titres bitmap avec le modèle installé.</p><small><a href="../src/FrameShift/Core/AI/RemoveNoise/RemoveNoiseVideoAction.cs">RemoveNoiseVideoAction.cs</a></small></article>
+<h2>Couverture et limites</h2><p>La matrice vidéo couvre les 36 couples entrée/sortie entre MP4, MKV, MOV, M4V, AVI et WebM pour chacun des six profils de conversion. Les témoins contiennent une mire et une tonalité de 1,5 seconde. Les cas ciblés ajoutent un second flux audio, un sous-titre intégré, des dimensions impaires et des extraits très courts. Les autres essais couvrent les coupes et boucles, la jonction, la géométrie, la vitesse, les extractions, la compression, les GIF, les icônes, les PDF et les actions IA.</p>
+<p>Audio testé en WAV/WAVE, MP3, FLAC, M4A, OGG, AAC et WMA selon le catalogue. Images testées en JPEG/JPG, PNG, BMP et WebP, avec témoins supplémentaires de transparence et d’animation. L’agrandissement et RIFE ont été lancés avec un modèle ×2. L’OCR a exporté des PDF rouverts et comptés. Les sous-titres générés à partir de la tonalité testent la chaîne de lecture et d’écriture. La précision de transcription, la fidélité perceptuelle, le HDR et la lecture sur téléviseurs n’ont pas été qualifiés.</p>
+<p>Les essais invoquent les actions réelles du registre avec les options des sélecteurs. Les médias générés sont examinés avec FFprobe et décodés avec FFmpeg selon leur type. Les images vidéo décodées sont comptées pour repérer un conteneur valide dépourvu d’images. La séparation a produit 24 fichiers WAV pour les six entrées acceptées. Le modèle DeepFilterNet manquait pour les 11 appels de débruitage. L’effacement d’objet, qui passe par l’éditeur visuel et enregistre en PNG, a été examiné dans le code uniquement. Les essais ne certifient pas tous les codecs autorisés par chaque conteneur, cartes graphiques, versions de Windows ou modèles IA.</p>
+<h2>Matrice des essais</h2><p>« Exécuté » signifie que l’action a abouti dans les conditions indiquées. Les anomalies de contenu vérifiées ont leur propre état. La colonne de sortie indique les codecs réellement observés, le nombre d’images vidéo décodées ou le type de fichier pour les documents.</p>
+<p>753 exécuté · 29 refus ou échec · 3 sous-titres perdus · 2 piste audio perdue · 5 animation figée · 4 sortie sans vidéo décodable · 11 modèle absent</p>
+<label>Filtrer par action, format, profil ou résultat<br><input id="q" type="search"></label><p id="count"></p><table><thead><tr><th>Action</th><th>Entrée</th><th>Options</th><th>Résultat</th><th>Sortie / diagnostic</th></tr></thead><tbody>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=mp4 · profile=universal</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=mp4 · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=mp4 · profile=montage</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=mp4 · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=mp4 · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=mp4 · profile=tv</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=mkv · profile=universal</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=mkv · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=mkv · profile=montage</td><td>Exécuté</td><td>h264 + flac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=mkv · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=mkv · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=mkv · profile=tv</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=mov · profile=universal</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=mov · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=mov · profile=montage</td><td>Exécuté</td><td>h264 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=mov · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=mov · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=mov · profile=tv</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=m4v · profile=universal</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=m4v · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=m4v · profile=montage</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=m4v · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=m4v · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=m4v · profile=tv</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=avi · profile=universal</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=avi · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=avi · profile=montage</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=avi · profile=youtube</td><td>Exécuté</td><td>mpeg4 + mp3 · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=avi · profile=streaming</td><td>Exécuté</td><td>mpeg4 + mp3 · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=avi · profile=tv</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=webm · profile=universal</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=webm · profile=remux</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=webm · profile=montage</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=webm · profile=youtube</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=webm · profile=streaming</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mp4</td><td>target=webm · profile=tv</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>extract-audio</td><td>film.mp4</td><td>target=mp3</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>extract-audio</td><td>film.mp4</td><td>target=wav</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>extract-audio</td><td>film.mp4</td><td>target=flac</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>extract-audio</td><td>film.mp4</td><td>target=m4a</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>extract-audio</td><td>film.mp4</td><td>target=ogg</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>change-video-speed</td><td>film.mp4</td><td>speed-factor=1.5</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>cut-video</td><td>film.mp4</td><td>start=0.2 · end=1.0</td><td>Exécuté</td><td>h264 + aac · 10 image(s)</td></tr>
+<tr><td>create-gif</td><td>film.mp4</td><td>Défaut</td><td>Exécuté</td><td>gif · 18 image(s)</td></tr>
+<tr><td>interpolate-video</td><td>film.mp4</td><td>interpolate-fps=24</td><td>Exécuté</td><td>h264 + aac · 33 image(s)</td></tr>
+<tr><td>resize-video</td><td>film.mp4</td><td>resize-width=128 · resize-height=96</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>crop-video</td><td>film.mp4</td><td>crop-x=0 · crop-y=0 · crop-width=100 · crop-height=80</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>remove-audio</td><td>film.mp4</td><td>Défaut</td><td>Exécuté</td><td>h264 · 18 image(s)</td></tr>
+<tr><td>extract-frames</td><td>film.mp4</td><td>frame-mode=first</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>compress-video</td><td>film.mp4</td><td>profile=balanced</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>balance-volume</td><td>film.mp4</td><td>Défaut</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>join-videos</td><td>film.mp4</td><td>join-videos-settings={&quot;InputPaths&quot;: [&quot;C:\\Users\\Adrien\\AppData\\Local\\Temp\\FrameShift formats ba18356\\film.mp4&quot;, &quot;C:\\Users\\Adrien\\AppData\\Local\\Temp\\FrameShift formats ba18356\\film.mp4&quot;], &quot;Mode&quot;: 2}</td><td>Exécuté</td><td>h264 + aac · 36 image(s)</td></tr>
+<tr><td>add-subtitles-video</td><td>film.mp4</td><td>subtitle-file=…\sub.srt · subtitle-mode=selectable</td><td>Exécuté</td><td>h264 + aac + mov_text · 18 image(s)</td></tr>
+<tr><td>add-subtitles-video</td><td>film.mp4</td><td>subtitle-file=…\sub.srt · subtitle-mode=burn</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=mp4 · profile=universal</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=mp4 · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=mkv · profile=universal</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=mkv · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=mov · profile=universal</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=mov · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=m4v · profile=universal</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=m4v · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=avi · profile=universal</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=avi · profile=remux</td><td>Refus ou échec</td><td>Ce fichier semble endommagé, incomplet ou illisible.</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=webm · profile=universal</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=webm · profile=remux</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>extract-audio</td><td>film.mkv</td><td>target=mp3</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>extract-audio</td><td>film.mkv</td><td>target=wav</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>extract-audio</td><td>film.mkv</td><td>target=flac</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>extract-audio</td><td>film.mkv</td><td>target=m4a</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>extract-audio</td><td>film.mkv</td><td>target=ogg</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>change-video-speed</td><td>film.mkv</td><td>speed-factor=1.5</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>cut-video</td><td>film.mkv</td><td>start=0.2 · end=1.0</td><td>Exécuté</td><td>h264 + aac · 10 image(s)</td></tr>
+<tr><td>create-gif</td><td>film.mkv</td><td>Défaut</td><td>Exécuté</td><td>gif · 18 image(s)</td></tr>
+<tr><td>interpolate-video</td><td>film.mkv</td><td>interpolate-fps=24</td><td>Exécuté</td><td>h264 + aac · 32 image(s)</td></tr>
+<tr><td>resize-video</td><td>film.mkv</td><td>resize-width=128 · resize-height=96</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>crop-video</td><td>film.mkv</td><td>crop-x=0 · crop-y=0 · crop-width=100 · crop-height=80</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>remove-audio</td><td>film.mkv</td><td>Défaut</td><td>Exécuté</td><td>h264 · 18 image(s)</td></tr>
+<tr><td>extract-frames</td><td>film.mkv</td><td>frame-mode=first</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>compress-video</td><td>film.mkv</td><td>profile=balanced</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>balance-volume</td><td>film.mkv</td><td>Défaut</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>join-videos</td><td>film.mkv</td><td>join-videos-settings={&quot;InputPaths&quot;: [&quot;C:\\Users\\Adrien\\AppData\\Local\\Temp\\FrameShift formats ba18356\\film.mkv&quot;, &quot;C:\\Users\\Adrien\\AppData\\Local\\Temp\\FrameShift formats ba18356\\film.mp4&quot;], &quot;Mode&quot;: 2}</td><td>Exécuté</td><td>h264 + aac · 36 image(s)</td></tr>
+<tr><td>add-subtitles-video</td><td>film.mkv</td><td>subtitle-file=…\sub.srt · subtitle-mode=selectable</td><td>Exécuté</td><td>h264 + aac + subrip · 18 image(s)</td></tr>
+<tr><td>add-subtitles-video</td><td>film.mkv</td><td>subtitle-file=…\sub.srt · subtitle-mode=burn</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=mp4 · profile=universal</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=mp4 · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=mkv · profile=universal</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=mkv · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=mov · profile=universal</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=mov · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=m4v · profile=universal</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=m4v · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=avi · profile=universal</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=avi · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=webm · profile=universal</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=webm · profile=remux</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>extract-audio</td><td>film.mov</td><td>target=mp3</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>extract-audio</td><td>film.mov</td><td>target=wav</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>extract-audio</td><td>film.mov</td><td>target=flac</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>extract-audio</td><td>film.mov</td><td>target=m4a</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>extract-audio</td><td>film.mov</td><td>target=ogg</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>change-video-speed</td><td>film.mov</td><td>speed-factor=1.5</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>cut-video</td><td>film.mov</td><td>start=0.2 · end=1.0</td><td>Exécuté</td><td>h264 + aac · 10 image(s)</td></tr>
+<tr><td>create-gif</td><td>film.mov</td><td>Défaut</td><td>Exécuté</td><td>gif · 18 image(s)</td></tr>
+<tr><td>interpolate-video</td><td>film.mov</td><td>interpolate-fps=24</td><td>Exécuté</td><td>h264 + aac · 33 image(s)</td></tr>
+<tr><td>resize-video</td><td>film.mov</td><td>resize-width=128 · resize-height=96</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>crop-video</td><td>film.mov</td><td>crop-x=0 · crop-y=0 · crop-width=100 · crop-height=80</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>remove-audio</td><td>film.mov</td><td>Défaut</td><td>Exécuté</td><td>h264 · 18 image(s)</td></tr>
+<tr><td>extract-frames</td><td>film.mov</td><td>frame-mode=first</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>compress-video</td><td>film.mov</td><td>profile=balanced</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>balance-volume</td><td>film.mov</td><td>Défaut</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>join-videos</td><td>film.mov</td><td>join-videos-settings={&quot;InputPaths&quot;: [&quot;C:\\Users\\Adrien\\AppData\\Local\\Temp\\FrameShift formats ba18356\\film.mov&quot;, &quot;C:\\Users\\Adrien\\AppData\\Local\\Temp\\FrameShift formats ba18356\\film.mp4&quot;], &quot;Mode&quot;: 2}</td><td>Exécuté</td><td>h264 + aac · 36 image(s)</td></tr>
+<tr><td>add-subtitles-video</td><td>film.mov</td><td>subtitle-file=…\sub.srt · subtitle-mode=selectable</td><td>Exécuté</td><td>h264 + aac + mov_text · 18 image(s)</td></tr>
+<tr><td>add-subtitles-video</td><td>film.mov</td><td>subtitle-file=…\sub.srt · subtitle-mode=burn</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=mp4 · profile=universal</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=mp4 · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=mkv · profile=universal</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=mkv · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=mov · profile=universal</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=mov · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=m4v · profile=universal</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=m4v · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=avi · profile=universal</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=avi · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=webm · profile=universal</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=webm · profile=remux</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>extract-audio</td><td>film.m4v</td><td>target=mp3</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>extract-audio</td><td>film.m4v</td><td>target=wav</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>extract-audio</td><td>film.m4v</td><td>target=flac</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>extract-audio</td><td>film.m4v</td><td>target=m4a</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>extract-audio</td><td>film.m4v</td><td>target=ogg</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>change-video-speed</td><td>film.m4v</td><td>speed-factor=1.5</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>cut-video</td><td>film.m4v</td><td>start=0.2 · end=1.0</td><td>Exécuté</td><td>h264 + aac · 10 image(s)</td></tr>
+<tr><td>create-gif</td><td>film.m4v</td><td>Défaut</td><td>Exécuté</td><td>gif · 18 image(s)</td></tr>
+<tr><td>interpolate-video</td><td>film.m4v</td><td>interpolate-fps=24</td><td>Exécuté</td><td>h264 + aac · 33 image(s)</td></tr>
+<tr><td>resize-video</td><td>film.m4v</td><td>resize-width=128 · resize-height=96</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>crop-video</td><td>film.m4v</td><td>crop-x=0 · crop-y=0 · crop-width=100 · crop-height=80</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>remove-audio</td><td>film.m4v</td><td>Défaut</td><td>Exécuté</td><td>h264 · 18 image(s)</td></tr>
+<tr><td>extract-frames</td><td>film.m4v</td><td>frame-mode=first</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>compress-video</td><td>film.m4v</td><td>profile=balanced</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>balance-volume</td><td>film.m4v</td><td>Défaut</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>join-videos</td><td>film.m4v</td><td>join-videos-settings={&quot;InputPaths&quot;: [&quot;C:\\Users\\Adrien\\AppData\\Local\\Temp\\FrameShift formats ba18356\\film.m4v&quot;, &quot;C:\\Users\\Adrien\\AppData\\Local\\Temp\\FrameShift formats ba18356\\film.mp4&quot;], &quot;Mode&quot;: 2}</td><td>Exécuté</td><td>h264 + aac · 36 image(s)</td></tr>
+<tr><td>add-subtitles-video</td><td>film.m4v</td><td>subtitle-file=…\sub.srt · subtitle-mode=selectable</td><td>Exécuté</td><td>h264 + aac + mov_text · 18 image(s)</td></tr>
+<tr><td>add-subtitles-video</td><td>film.m4v</td><td>subtitle-file=…\sub.srt · subtitle-mode=burn</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=mp4 · profile=universal</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=mp4 · profile=remux</td><td>Exécuté</td><td>mpeg4 + mp3 · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=mkv · profile=universal</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=mkv · profile=remux</td><td>Exécuté</td><td>mpeg4 + mp3 · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=mov · profile=universal</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=mov · profile=remux</td><td>Exécuté</td><td>mpeg4 + mp3 · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=m4v · profile=universal</td><td>Exécuté</td><td>h264 + aac · 19 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=m4v · profile=remux</td><td>Refus ou échec</td><td>Les paramètres de sortie sélectionnés ne sont pas compatibles avec ce fichier source.</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=avi · profile=universal</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=avi · profile=remux</td><td>Exécuté</td><td>mpeg4 + mp3 · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=webm · profile=universal</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=webm · profile=remux</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>extract-audio</td><td>film.avi</td><td>target=mp3</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>extract-audio</td><td>film.avi</td><td>target=wav</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>extract-audio</td><td>film.avi</td><td>target=flac</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>extract-audio</td><td>film.avi</td><td>target=m4a</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>extract-audio</td><td>film.avi</td><td>target=ogg</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>change-video-speed</td><td>film.avi</td><td>speed-factor=1.5</td><td>Exécuté</td><td>mpeg4 + mp3 · 14 image(s)</td></tr>
+<tr><td>cut-video</td><td>film.avi</td><td>start=0.2 · end=1.0</td><td>Exécuté</td><td>mpeg4 + mp3 · 10 image(s)</td></tr>
+<tr><td>create-gif</td><td>film.avi</td><td>Défaut</td><td>Exécuté</td><td>gif · 19 image(s)</td></tr>
+<tr><td>interpolate-video</td><td>film.avi</td><td>interpolate-fps=24</td><td>Exécuté</td><td>mpeg4 + mp3 · 35 image(s)</td></tr>
+<tr><td>resize-video</td><td>film.avi</td><td>resize-width=128 · resize-height=96</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>crop-video</td><td>film.avi</td><td>crop-x=0 · crop-y=0 · crop-width=100 · crop-height=80</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>remove-audio</td><td>film.avi</td><td>Défaut</td><td>Exécuté</td><td>mpeg4 · 18 image(s)</td></tr>
+<tr><td>extract-frames</td><td>film.avi</td><td>frame-mode=first</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>compress-video</td><td>film.avi</td><td>profile=balanced</td><td>Exécuté</td><td>mpeg4 + mp3 · 18 image(s)</td></tr>
+<tr><td>balance-volume</td><td>film.avi</td><td>Défaut</td><td>Exécuté</td><td>mpeg4 + ac3 · 18 image(s)</td></tr>
+<tr><td>join-videos</td><td>film.avi</td><td>join-videos-settings={&quot;InputPaths&quot;: [&quot;C:\\Users\\Adrien\\AppData\\Local\\Temp\\FrameShift formats ba18356\\film.avi&quot;, &quot;C:\\Users\\Adrien\\AppData\\Local\\Temp\\FrameShift formats ba18356\\film.mp4&quot;], &quot;Mode&quot;: 2}</td><td>Exécuté</td><td>h264 + aac · 37 image(s)</td></tr>
+<tr><td>add-subtitles-video</td><td>film.avi</td><td>subtitle-file=…\sub.srt · subtitle-mode=selectable</td><td>Exécuté</td><td>mpeg4 + mp3 + subrip · 18 image(s)</td></tr>
+<tr><td>add-subtitles-video</td><td>film.avi</td><td>subtitle-file=…\sub.srt · subtitle-mode=burn</td><td>Exécuté</td><td>mpeg4 + mp3 · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=mp4 · profile=universal</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=mp4 · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=mkv · profile=universal</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=mkv · profile=remux</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=mov · profile=universal</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=mov · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=m4v · profile=universal</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=m4v · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=avi · profile=universal</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=avi · profile=remux</td><td>Refus ou échec</td><td>[out#0/avi @ 0000024b1ac91480] Could not write header (incorrect codec parameters ?): Operation not permitted</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=webm · profile=universal</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=webm · profile=remux</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>extract-audio</td><td>film.webm</td><td>target=mp3</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>extract-audio</td><td>film.webm</td><td>target=wav</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>extract-audio</td><td>film.webm</td><td>target=flac</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>extract-audio</td><td>film.webm</td><td>target=m4a</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>extract-audio</td><td>film.webm</td><td>target=ogg</td><td>Exécuté</td><td>opus</td></tr>
+<tr><td>change-video-speed</td><td>film.webm</td><td>speed-factor=1.5</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>cut-video</td><td>film.webm</td><td>start=0.2 · end=1.0</td><td>Exécuté</td><td>vp9 + opus · 10 image(s)</td></tr>
+<tr><td>create-gif</td><td>film.webm</td><td>Défaut</td><td>Exécuté</td><td>gif · 18 image(s)</td></tr>
+<tr><td>interpolate-video</td><td>film.webm</td><td>interpolate-fps=24</td><td>Exécuté</td><td>vp9 + opus · 32 image(s)</td></tr>
+<tr><td>resize-video</td><td>film.webm</td><td>resize-width=128 · resize-height=96</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>crop-video</td><td>film.webm</td><td>crop-x=0 · crop-y=0 · crop-width=100 · crop-height=80</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>remove-audio</td><td>film.webm</td><td>Défaut</td><td>Exécuté</td><td>vp9 · 18 image(s)</td></tr>
+<tr><td>extract-frames</td><td>film.webm</td><td>frame-mode=first</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>compress-video</td><td>film.webm</td><td>profile=balanced</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>balance-volume</td><td>film.webm</td><td>Défaut</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>join-videos</td><td>film.webm</td><td>join-videos-settings={&quot;InputPaths&quot;: [&quot;C:\\Users\\Adrien\\AppData\\Local\\Temp\\FrameShift formats ba18356\\film.webm&quot;, &quot;C:\\Users\\Adrien\\AppData\\Local\\Temp\\FrameShift formats ba18356\\film.mp4&quot;], &quot;Mode&quot;: 2}</td><td>Exécuté</td><td>h264 + aac · 36 image(s)</td></tr>
+<tr><td>add-subtitles-video</td><td>film.webm</td><td>subtitle-file=…\sub.srt · subtitle-mode=selectable</td><td>Exécuté</td><td>vp9 + opus + subrip · 18 image(s)</td></tr>
+<tr><td>add-subtitles-video</td><td>film.webm</td><td>subtitle-file=…\sub.srt · subtitle-mode=burn</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-audio</td><td>son.wav</td><td>target=mp3</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>convert-audio</td><td>son.wav</td><td>target=wav</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>convert-audio</td><td>son.wav</td><td>target=flac</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>convert-audio</td><td>son.wav</td><td>target=m4a</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>convert-audio</td><td>son.wav</td><td>target=ogg</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>cut-audio</td><td>son.wav</td><td>start=0.2 · end=1.0</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>reverse-audio</td><td>son.wav</td><td>Défaut</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>change-pitch</td><td>son.wav</td><td>pitch-semitones=2</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>change-audio-speed</td><td>son.wav</td><td>speed-factor=1.5</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>balance-volume</td><td>son.wav</td><td>Défaut</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>compress-audio</td><td>son.wav</td><td>profile=balanced</td><td>Exécuté</td><td>adpcm_ima_wav</td></tr>
+<tr><td>convert-audio</td><td>son.wave</td><td>target=mp3</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>convert-audio</td><td>son.wave</td><td>target=wav</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>convert-audio</td><td>son.wave</td><td>target=flac</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>convert-audio</td><td>son.wave</td><td>target=m4a</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>convert-audio</td><td>son.wave</td><td>target=ogg</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>cut-audio</td><td>son.wave</td><td>start=0.2 · end=1.0</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>reverse-audio</td><td>son.wave</td><td>Défaut</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>change-pitch</td><td>son.wave</td><td>pitch-semitones=2</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>change-audio-speed</td><td>son.wave</td><td>speed-factor=1.5</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>balance-volume</td><td>son.wave</td><td>Défaut</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>compress-audio</td><td>son.wave</td><td>profile=balanced</td><td>Exécuté</td><td>adpcm_ima_wav</td></tr>
+<tr><td>convert-audio</td><td>son.mp3</td><td>target=mp3</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>convert-audio</td><td>son.mp3</td><td>target=wav</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>convert-audio</td><td>son.mp3</td><td>target=flac</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>convert-audio</td><td>son.mp3</td><td>target=m4a</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>convert-audio</td><td>son.mp3</td><td>target=ogg</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>cut-audio</td><td>son.mp3</td><td>start=0.2 · end=1.0</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>reverse-audio</td><td>son.mp3</td><td>Défaut</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>change-pitch</td><td>son.mp3</td><td>pitch-semitones=2</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>change-audio-speed</td><td>son.mp3</td><td>speed-factor=1.5</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>balance-volume</td><td>son.mp3</td><td>Défaut</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>compress-audio</td><td>son.mp3</td><td>profile=balanced</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>convert-audio</td><td>son.flac</td><td>target=mp3</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>convert-audio</td><td>son.flac</td><td>target=wav</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>convert-audio</td><td>son.flac</td><td>target=flac</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>convert-audio</td><td>son.flac</td><td>target=m4a</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>convert-audio</td><td>son.flac</td><td>target=ogg</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>cut-audio</td><td>son.flac</td><td>start=0.2 · end=1.0</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>reverse-audio</td><td>son.flac</td><td>Défaut</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>change-pitch</td><td>son.flac</td><td>pitch-semitones=2</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>change-audio-speed</td><td>son.flac</td><td>speed-factor=1.5</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>balance-volume</td><td>son.flac</td><td>Défaut</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>compress-audio</td><td>son.flac</td><td>profile=balanced</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>convert-audio</td><td>son.m4a</td><td>target=mp3</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>convert-audio</td><td>son.m4a</td><td>target=wav</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>convert-audio</td><td>son.m4a</td><td>target=flac</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>convert-audio</td><td>son.m4a</td><td>target=m4a</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>convert-audio</td><td>son.m4a</td><td>target=ogg</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>cut-audio</td><td>son.m4a</td><td>start=0.2 · end=1.0</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>reverse-audio</td><td>son.m4a</td><td>Défaut</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>change-pitch</td><td>son.m4a</td><td>pitch-semitones=2</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>change-audio-speed</td><td>son.m4a</td><td>speed-factor=1.5</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>balance-volume</td><td>son.m4a</td><td>Défaut</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>compress-audio</td><td>son.m4a</td><td>profile=balanced</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>convert-audio</td><td>son.ogg</td><td>target=mp3</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>convert-audio</td><td>son.ogg</td><td>target=wav</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>convert-audio</td><td>son.ogg</td><td>target=flac</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>convert-audio</td><td>son.ogg</td><td>target=m4a</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>convert-audio</td><td>son.ogg</td><td>target=ogg</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>cut-audio</td><td>son.ogg</td><td>start=0.2 · end=1.0</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>reverse-audio</td><td>son.ogg</td><td>Défaut</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>change-pitch</td><td>son.ogg</td><td>pitch-semitones=2</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>change-audio-speed</td><td>son.ogg</td><td>speed-factor=1.5</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>balance-volume</td><td>son.ogg</td><td>Défaut</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>compress-audio</td><td>son.ogg</td><td>profile=balanced</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>cut-audio</td><td>son.aac</td><td>start=0.2 · end=1.0</td><td>Refus ou échec</td><td>Format source non pris en charge &#x27;.aac&#x27;. Formats pris en charge : .mp3, .wav, .wave, .flac, .m4a et .ogg.</td></tr>
+<tr><td>reverse-audio</td><td>son.aac</td><td>Défaut</td><td>Refus ou échec</td><td>Format source non pris en charge &#x27;.aac&#x27;. Formats pris en charge : .mp3, .wav, .wave, .flac, .m4a et .ogg.</td></tr>
+<tr><td>change-pitch</td><td>son.aac</td><td>pitch-semitones=2</td><td>Refus ou échec</td><td>Format source non pris en charge &#x27;.aac&#x27;. Formats pris en charge : .wav, .mp3, .flac, .m4a, .ogg.</td></tr>
+<tr><td>change-audio-speed</td><td>son.aac</td><td>speed-factor=1.5</td><td>Refus ou échec</td><td>Format source non pris en charge &#x27;.aac&#x27;. Formats pris en charge : .wav, .mp3, .flac, .m4a, .ogg.</td></tr>
+<tr><td>balance-volume</td><td>son.aac</td><td>Défaut</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>compress-audio</td><td>son.aac</td><td>profile=balanced</td><td>Refus ou échec</td><td>Format source non pris en charge &#x27;.aac&#x27;. Formats pris en charge : .mp3, .wav, .wave, .flac, .m4a et .ogg.</td></tr>
+<tr><td>cut-audio</td><td>son.wma</td><td>start=0.2 · end=1.0</td><td>Refus ou échec</td><td>Format source non pris en charge &#x27;.wma&#x27;. Formats pris en charge : .mp3, .wav, .wave, .flac, .m4a et .ogg.</td></tr>
+<tr><td>reverse-audio</td><td>son.wma</td><td>Défaut</td><td>Refus ou échec</td><td>Format source non pris en charge &#x27;.wma&#x27;. Formats pris en charge : .mp3, .wav, .wave, .flac, .m4a et .ogg.</td></tr>
+<tr><td>change-pitch</td><td>son.wma</td><td>pitch-semitones=2</td><td>Refus ou échec</td><td>Format source non pris en charge &#x27;.wma&#x27;. Formats pris en charge : .wav, .mp3, .flac, .m4a, .ogg.</td></tr>
+<tr><td>change-audio-speed</td><td>son.wma</td><td>speed-factor=1.5</td><td>Refus ou échec</td><td>Format source non pris en charge &#x27;.wma&#x27;. Formats pris en charge : .wav, .mp3, .flac, .m4a, .ogg.</td></tr>
+<tr><td>balance-volume</td><td>son.wma</td><td>Défaut</td><td>Exécuté</td><td>wmav2</td></tr>
+<tr><td>compress-audio</td><td>son.wma</td><td>profile=balanced</td><td>Refus ou échec</td><td>Format source non pris en charge &#x27;.wma&#x27;. Formats pris en charge : .mp3, .wav, .wave, .flac, .m4a et .ogg.</td></tr>
+<tr><td>convert-image</td><td>image.jpg</td><td>target=png</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>convert-image</td><td>image.jpg</td><td>target=jpg</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>convert-image</td><td>image.jpg</td><td>target=webp</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>convert-image</td><td>image.jpg</td><td>target=bmp</td><td>Exécuté</td><td>bmp</td></tr>
+<tr><td>compress-image</td><td>image.jpg</td><td>profile=balanced · target=png</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>compress-image</td><td>image.jpg</td><td>profile=balanced · target=jpg</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>compress-image</td><td>image.jpg</td><td>profile=balanced · target=webp</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>resize-image</td><td>image.jpg</td><td>resize-width=128 · resize-height=96</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>crop-image</td><td>image.jpg</td><td>crop-x=0 · crop-y=0 · crop-width=100 · crop-height=80</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>convert-to-icon</td><td>image.jpg</td><td>Défaut</td><td>Exécuté</td><td>bmp + bmp + bmp + bmp + bmp + bmp + bmp + bmp + bmp</td></tr>
+<tr><td>image-to-pdf</td><td>image.jpg</td><td>image-to-pdf-settings={&quot;Items&quot;: [{&quot;SourcePath&quot;: &quot;C:\\Users\\Adrien\\AppData\\Local\\Temp\\FrameShift formats ba18356\\image.jpg&quot;}]}</td><td>Exécuté</td><td>PDF · 1 page(s)</td></tr>
+<tr><td>convert-image</td><td>image.jpeg</td><td>target=png</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>convert-image</td><td>image.jpeg</td><td>target=jpg</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>convert-image</td><td>image.jpeg</td><td>target=webp</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>convert-image</td><td>image.jpeg</td><td>target=bmp</td><td>Exécuté</td><td>bmp</td></tr>
+<tr><td>compress-image</td><td>image.jpeg</td><td>profile=balanced · target=png</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>compress-image</td><td>image.jpeg</td><td>profile=balanced · target=jpg</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>compress-image</td><td>image.jpeg</td><td>profile=balanced · target=webp</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>resize-image</td><td>image.jpeg</td><td>resize-width=128 · resize-height=96</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>crop-image</td><td>image.jpeg</td><td>crop-x=0 · crop-y=0 · crop-width=100 · crop-height=80</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>convert-to-icon</td><td>image.jpeg</td><td>Défaut</td><td>Exécuté</td><td>bmp + bmp + bmp + bmp + bmp + bmp + bmp + bmp + bmp</td></tr>
+<tr><td>image-to-pdf</td><td>image.jpeg</td><td>image-to-pdf-settings={&quot;Items&quot;: [{&quot;SourcePath&quot;: &quot;C:\\Users\\Adrien\\AppData\\Local\\Temp\\FrameShift formats ba18356\\image.jpeg&quot;}]}</td><td>Exécuté</td><td>PDF · 1 page(s)</td></tr>
+<tr><td>convert-image</td><td>image.png</td><td>target=png</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>convert-image</td><td>image.png</td><td>target=jpg</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>convert-image</td><td>image.png</td><td>target=webp</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>convert-image</td><td>image.png</td><td>target=bmp</td><td>Exécuté</td><td>bmp</td></tr>
+<tr><td>compress-image</td><td>image.png</td><td>profile=balanced · target=png</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>compress-image</td><td>image.png</td><td>profile=balanced · target=jpg</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>compress-image</td><td>image.png</td><td>profile=balanced · target=webp</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>resize-image</td><td>image.png</td><td>resize-width=128 · resize-height=96</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>crop-image</td><td>image.png</td><td>crop-x=0 · crop-y=0 · crop-width=100 · crop-height=80</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>convert-to-icon</td><td>image.png</td><td>Défaut</td><td>Exécuté</td><td>bmp + bmp + bmp + bmp + bmp + bmp + bmp + bmp + bmp</td></tr>
+<tr><td>image-to-pdf</td><td>image.png</td><td>image-to-pdf-settings={&quot;Items&quot;: [{&quot;SourcePath&quot;: &quot;C:\\Users\\Adrien\\AppData\\Local\\Temp\\FrameShift formats ba18356\\image.png&quot;}]}</td><td>Exécuté</td><td>PDF · 1 page(s)</td></tr>
+<tr><td>convert-image</td><td>image.webp</td><td>target=png</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>convert-image</td><td>image.webp</td><td>target=jpg</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>convert-image</td><td>image.webp</td><td>target=webp</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>convert-image</td><td>image.webp</td><td>target=bmp</td><td>Exécuté</td><td>bmp</td></tr>
+<tr><td>compress-image</td><td>image.webp</td><td>profile=balanced · target=png</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>compress-image</td><td>image.webp</td><td>profile=balanced · target=jpg</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>compress-image</td><td>image.webp</td><td>profile=balanced · target=webp</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>resize-image</td><td>image.webp</td><td>resize-width=128 · resize-height=96</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>crop-image</td><td>image.webp</td><td>crop-x=0 · crop-y=0 · crop-width=100 · crop-height=80</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>convert-to-icon</td><td>image.webp</td><td>Défaut</td><td>Exécuté</td><td>bmp + bmp + bmp + bmp + bmp + bmp + bmp + bmp + bmp</td></tr>
+<tr><td>image-to-pdf</td><td>image.webp</td><td>image-to-pdf-settings={&quot;Items&quot;: [{&quot;SourcePath&quot;: &quot;C:\\Users\\Adrien\\AppData\\Local\\Temp\\FrameShift formats ba18356\\image.webp&quot;}]}</td><td>Exécuté</td><td>PDF · 1 page(s)</td></tr>
+<tr><td>convert-image</td><td>image.bmp</td><td>target=png</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>convert-image</td><td>image.bmp</td><td>target=jpg</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>convert-image</td><td>image.bmp</td><td>target=webp</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>convert-image</td><td>image.bmp</td><td>target=bmp</td><td>Exécuté</td><td>bmp</td></tr>
+<tr><td>compress-image</td><td>image.bmp</td><td>profile=balanced · target=png</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>compress-image</td><td>image.bmp</td><td>profile=balanced · target=jpg</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>compress-image</td><td>image.bmp</td><td>profile=balanced · target=webp</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>resize-image</td><td>image.bmp</td><td>resize-width=128 · resize-height=96</td><td>Exécuté</td><td>bmp</td></tr>
+<tr><td>crop-image</td><td>image.bmp</td><td>crop-x=0 · crop-y=0 · crop-width=100 · crop-height=80</td><td>Exécuté</td><td>bmp</td></tr>
+<tr><td>convert-to-icon</td><td>image.bmp</td><td>Défaut</td><td>Exécuté</td><td>bmp + bmp + bmp + bmp + bmp + bmp + bmp + bmp + bmp</td></tr>
+<tr><td>image-to-pdf</td><td>image.bmp</td><td>image-to-pdf-settings={&quot;Items&quot;: [{&quot;SourcePath&quot;: &quot;C:\\Users\\Adrien\\AppData\\Local\\Temp\\FrameShift formats ba18356\\image.bmp&quot;}]}</td><td>Exécuté</td><td>PDF · 1 page(s)</td></tr>
+<tr><td>convert-video</td><td>impair.mkv</td><td>target=mp4 · profile=universal</td><td>Refus ou échec</td><td>Ce fichier semble endommagé, incomplet ou illisible.</td></tr>
+<tr><td>convert-video</td><td>legende.mp4</td><td>target=mp4 · profile=universal</td><td>Exécuté</td><td>h264 + aac + mov_text · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>multipiste.mkv</td><td>target=mp4 · profile=universal</td><td>Exécuté</td><td>h264 + aac + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>impair.mkv</td><td>target=mp4 · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>legende.mp4</td><td>target=mp4 · profile=remux</td><td>Exécuté</td><td>h264 + aac + mov_text · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>multipiste.mkv</td><td>target=mp4 · profile=remux</td><td>Exécuté</td><td>h264 + aac + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>impair.mkv</td><td>target=mkv · profile=universal</td><td>Refus ou échec</td><td>Ce fichier semble endommagé, incomplet ou illisible.</td></tr>
+<tr><td>convert-video</td><td>legende.mp4</td><td>target=mkv · profile=universal</td><td>Refus ou échec</td><td>Ce fichier semble endommagé, incomplet ou illisible.</td></tr>
+<tr><td>convert-video</td><td>multipiste.mkv</td><td>target=mkv · profile=universal</td><td>Exécuté</td><td>h264 + aac + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>impair.mkv</td><td>target=mkv · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>legende.mp4</td><td>target=mkv · profile=remux</td><td>Refus ou échec</td><td>[matroska @ 00000128f2d66100] Subtitle codec mov_text (94213) is not supported.
+</td></tr>
+<tr><td>convert-video</td><td>multipiste.mkv</td><td>target=mkv · profile=remux</td><td>Exécuté</td><td>h264 + aac + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>impair.mkv</td><td>target=mov · profile=universal</td><td>Refus ou échec</td><td>Ce fichier semble endommagé, incomplet ou illisible.</td></tr>
+<tr><td>convert-video</td><td>legende.mp4</td><td>target=mov · profile=universal</td><td>Exécuté</td><td>h264 + aac + mov_text · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>multipiste.mkv</td><td>target=mov · profile=universal</td><td>Exécuté</td><td>h264 + aac + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>impair.mkv</td><td>target=mov · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>legende.mp4</td><td>target=mov · profile=remux</td><td>Exécuté</td><td>h264 + aac + mov_text · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>multipiste.mkv</td><td>target=mov · profile=remux</td><td>Exécuté</td><td>h264 + aac + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>impair.mkv</td><td>target=m4v · profile=universal</td><td>Refus ou échec</td><td>Ce fichier semble endommagé, incomplet ou illisible.</td></tr>
+<tr><td>convert-video</td><td>legende.mp4</td><td>target=m4v · profile=universal</td><td>Exécuté</td><td>h264 + aac + mov_text · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>multipiste.mkv</td><td>target=m4v · profile=universal</td><td>Exécuté</td><td>h264 + aac + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>impair.mkv</td><td>target=m4v · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>legende.mp4</td><td>target=m4v · profile=remux</td><td>Exécuté</td><td>h264 + aac + mov_text · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>multipiste.mkv</td><td>target=m4v · profile=remux</td><td>Refus ou échec</td><td>Les paramètres de sortie sélectionnés ne sont pas compatibles avec ce fichier source.</td></tr>
+<tr><td>convert-video</td><td>impair.mkv</td><td>target=avi · profile=universal</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>legende.mp4</td><td>target=avi · profile=universal</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>multipiste.mkv</td><td>target=avi · profile=universal</td><td>Exécuté</td><td>mpeg4 + pcm_s16le + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>impair.mkv</td><td>target=avi · profile=remux</td><td>Refus ou échec</td><td>Ce fichier semble endommagé, incomplet ou illisible.</td></tr>
+<tr><td>convert-video</td><td>legende.mp4</td><td>target=avi · profile=remux</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>multipiste.mkv</td><td>target=avi · profile=remux</td><td>Refus ou échec</td><td>Ce fichier semble endommagé, incomplet ou illisible.</td></tr>
+<tr><td>convert-video</td><td>impair.mkv</td><td>target=webm · profile=universal</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>legende.mp4</td><td>target=webm · profile=universal</td><td>Exécuté</td><td>vp9 + opus + webvtt · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>multipiste.mkv</td><td>target=webm · profile=universal</td><td>Exécuté</td><td>vp9 + opus + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>impair.mkv</td><td>target=webm · profile=remux</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>legende.mp4</td><td>target=webm · profile=remux</td><td>Exécuté</td><td>vp9 + opus + webvtt · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>multipiste.mkv</td><td>target=webm · profile=remux</td><td>Exécuté</td><td>vp9 + opus + opus · 18 image(s)</td></tr>
+<tr><td>change-video-speed</td><td>impair.mkv</td><td>speed-factor=1.5</td><td>Refus ou échec</td><td>Ce fichier semble endommagé, incomplet ou illisible.</td></tr>
+<tr><td>change-video-speed</td><td>legende.mp4</td><td>speed-factor=1.5</td><td>Exécuté</td><td>h264 + aac + mov_text · 18 image(s)</td></tr>
+<tr><td>change-video-speed</td><td>multipiste.mkv</td><td>speed-factor=1.5</td><td>Exécuté</td><td>h264 + aac + aac · 18 image(s)</td></tr>
+<tr><td>cut-video</td><td>impair.mkv</td><td>start=0.2 · end=1.0</td><td>Exécuté</td><td>h264 + aac · 10 image(s)</td></tr>
+<tr><td>cut-video</td><td>legende.mp4</td><td>start=0.2 · end=1.0</td><td>Exécuté</td><td>h264 + aac + mov_text · 10 image(s)</td></tr>
+<tr><td>cut-video</td><td>multipiste.mkv</td><td>start=0.2 · end=1.0</td><td>Exécuté</td><td>h264 + aac + aac · 10 image(s)</td></tr>
+<tr><td>interpolate-video</td><td>impair.mkv</td><td>interpolate-fps=24</td><td>Exécuté</td><td>h264 + aac · 32 image(s)</td></tr>
+<tr><td>interpolate-video</td><td>legende.mp4</td><td>interpolate-fps=24</td><td>Sous-titres perdus</td><td>h264 + aac · 33 image(s)</td></tr>
+<tr><td>interpolate-video</td><td>multipiste.mkv</td><td>interpolate-fps=24</td><td>Piste audio perdue</td><td>h264 + aac · 32 image(s)</td></tr>
+<tr><td>resize-video</td><td>impair.mkv</td><td>resize-width=128 · resize-height=96</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>resize-video</td><td>legende.mp4</td><td>resize-width=128 · resize-height=96</td><td>Exécuté</td><td>h264 + aac + mov_text · 18 image(s)</td></tr>
+<tr><td>resize-video</td><td>multipiste.mkv</td><td>resize-width=128 · resize-height=96</td><td>Exécuté</td><td>h264 + aac + aac · 18 image(s)</td></tr>
+<tr><td>rotate-flip-video</td><td>film.mp4</td><td>rotate-angle=cw90</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>rotate-flip-video</td><td>impair.mkv</td><td>rotate-angle=cw90</td><td>Refus ou échec</td><td>Ce fichier semble endommagé, incomplet ou illisible.</td></tr>
+<tr><td>rotate-flip-video</td><td>legende.mp4</td><td>rotate-angle=cw90</td><td>Exécuté</td><td>h264 + aac + mov_text · 18 image(s)</td></tr>
+<tr><td>rotate-flip-video</td><td>multipiste.mkv</td><td>rotate-angle=cw90</td><td>Exécuté</td><td>h264 + aac + aac · 18 image(s)</td></tr>
+<tr><td>crop-video</td><td>impair.mkv</td><td>crop-x=0 · crop-y=0 · crop-width=100 · crop-height=80</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>crop-video</td><td>legende.mp4</td><td>crop-x=0 · crop-y=0 · crop-width=100 · crop-height=80</td><td>Exécuté</td><td>h264 + aac + mov_text · 18 image(s)</td></tr>
+<tr><td>crop-video</td><td>multipiste.mkv</td><td>crop-x=0 · crop-y=0 · crop-width=100 · crop-height=80</td><td>Exécuté</td><td>h264 + aac + aac · 18 image(s)</td></tr>
+<tr><td>compress-video</td><td>impair.mkv</td><td>profile=balanced</td><td>Refus ou échec</td><td>Ce fichier semble endommagé, incomplet ou illisible.</td></tr>
+<tr><td>compress-video</td><td>legende.mp4</td><td>profile=balanced</td><td>Exécuté</td><td>h264 + aac + mov_text · 18 image(s)</td></tr>
+<tr><td>compress-video</td><td>multipiste.mkv</td><td>profile=balanced</td><td>Exécuté</td><td>h264 + aac + aac · 18 image(s)</td></tr>
+<tr><td>add-subtitles-video</td><td>impair.mkv</td><td>subtitle-file=…\sub.srt · subtitle-mode=selectable</td><td>Exécuté</td><td>h264 + aac + subrip · 18 image(s)</td></tr>
+<tr><td>add-subtitles-video</td><td>legende.mp4</td><td>subtitle-file=…\sub.srt · subtitle-mode=selectable</td><td>Exécuté</td><td>h264 + aac + mov_text + mov_text · 18 image(s)</td></tr>
+<tr><td>add-subtitles-video</td><td>multipiste.mkv</td><td>subtitle-file=…\sub.srt · subtitle-mode=selectable</td><td>Exécuté</td><td>h264 + aac + pcm_s16le + subrip · 18 image(s)</td></tr>
+<tr><td>add-subtitles-video</td><td>impair.mkv</td><td>subtitle-file=…\sub.srt · subtitle-mode=burn</td><td>Refus ou échec</td><td>Ce fichier semble endommagé, incomplet ou illisible.</td></tr>
+<tr><td>add-subtitles-video</td><td>legende.mp4</td><td>subtitle-file=…\sub.srt · subtitle-mode=burn</td><td>Exécuté</td><td>h264 + aac + mov_text · 18 image(s)</td></tr>
+<tr><td>add-subtitles-video</td><td>multipiste.mkv</td><td>subtitle-file=…\sub.srt · subtitle-mode=burn</td><td>Exécuté</td><td>h264 + aac + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>rotate-flip-video</td><td>film.mkv</td><td>rotate-angle=cw90</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>rotate-flip-video</td><td>film.mov</td><td>rotate-angle=cw90</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>rotate-flip-video</td><td>film.m4v</td><td>rotate-angle=cw90</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>rotate-flip-video</td><td>film.avi</td><td>rotate-angle=cw90</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>rotate-flip-video</td><td>film.webm</td><td>rotate-angle=cw90</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-audio</td><td>surround.wav</td><td>target=mp3</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>convert-audio</td><td>telephone.wav</td><td>target=mp3</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>convert-audio</td><td>surround.wav</td><td>target=m4a</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>convert-audio</td><td>telephone.wav</td><td>target=m4a</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>convert-audio</td><td>surround.wav</td><td>target=ogg</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>convert-audio</td><td>telephone.wav</td><td>target=ogg</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>cut-audio</td><td>surround.wav</td><td>start=0.2 · end=1.0</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>cut-audio</td><td>telephone.wav</td><td>start=0.2 · end=1.0</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>reverse-audio</td><td>surround.wav</td><td>Défaut</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>reverse-audio</td><td>telephone.wav</td><td>Défaut</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>change-pitch</td><td>surround.wav</td><td>pitch-semitones=2</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>change-pitch</td><td>telephone.wav</td><td>pitch-semitones=2</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>change-audio-speed</td><td>surround.wav</td><td>speed-factor=1.5</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>change-audio-speed</td><td>telephone.wav</td><td>speed-factor=1.5</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>balance-volume</td><td>surround.wav</td><td>Défaut</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>balance-volume</td><td>telephone.wav</td><td>Défaut</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>compress-audio</td><td>surround.wav</td><td>profile=balanced</td><td>Refus ou échec</td><td>Ce fichier semble endommagé, incomplet ou illisible.</td></tr>
+<tr><td>compress-audio</td><td>telephone.wav</td><td>profile=balanced</td><td>Exécuté</td><td>adpcm_ima_wav</td></tr>
+<tr><td>rotate-flip-image</td><td>image.jpg</td><td>rotate-angle=cw90</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>rotate-flip-image</td><td>image.jpeg</td><td>rotate-angle=cw90</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>rotate-flip-image</td><td>image.png</td><td>rotate-angle=cw90</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>rotate-flip-image</td><td>image.webp</td><td>rotate-angle=cw90</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>rotate-flip-image</td><td>image.bmp</td><td>rotate-angle=cw90</td><td>Exécuté</td><td>bmp</td></tr>
+<tr><td>cut-video</td><td>film.mp4</td><td>start=0.2 · end=1.0 · loop-mode=natural</td><td>Exécuté</td><td>h264 + aac · 10 image(s)</td></tr>
+<tr><td>cut-video</td><td>film.mp4</td><td>start=0.2 · end=1.0 · loop-mode=pingpong</td><td>Exécuté</td><td>h264 · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=mp4 · profile=montage</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=mp4 · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=mp4 · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=mp4 · profile=tv</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=mkv · profile=montage</td><td>Exécuté</td><td>h264 + flac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=mkv · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=mkv · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=mkv · profile=tv</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=mov · profile=montage</td><td>Exécuté</td><td>h264 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=mov · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=mov · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=mov · profile=tv</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=m4v · profile=montage</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=m4v · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=m4v · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=m4v · profile=tv</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=avi · profile=montage</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=avi · profile=youtube</td><td>Exécuté</td><td>mpeg4 + mp3 · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=avi · profile=streaming</td><td>Exécuté</td><td>mpeg4 + mp3 · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=avi · profile=tv</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=webm · profile=montage</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=webm · profile=youtube</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=webm · profile=streaming</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mkv</td><td>target=webm · profile=tv</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>cut-video</td><td>film.mkv</td><td>start=0.2 · end=1.0 · loop-mode=natural</td><td>Exécuté</td><td>h264 + aac · 10 image(s)</td></tr>
+<tr><td>cut-video</td><td>film.mkv</td><td>start=0.2 · end=1.0 · loop-mode=pingpong</td><td>Exécuté</td><td>h264 · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=mp4 · profile=montage</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=mp4 · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=mp4 · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=mp4 · profile=tv</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=mkv · profile=montage</td><td>Exécuté</td><td>h264 + flac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=mkv · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=mkv · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=mkv · profile=tv</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=mov · profile=montage</td><td>Exécuté</td><td>h264 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=mov · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=mov · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=mov · profile=tv</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=m4v · profile=montage</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=m4v · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=m4v · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=m4v · profile=tv</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=avi · profile=montage</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=avi · profile=youtube</td><td>Exécuté</td><td>mpeg4 + mp3 · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=avi · profile=streaming</td><td>Exécuté</td><td>mpeg4 + mp3 · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=avi · profile=tv</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=webm · profile=montage</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=webm · profile=youtube</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=webm · profile=streaming</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.mov</td><td>target=webm · profile=tv</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>cut-video</td><td>film.mov</td><td>start=0.2 · end=1.0 · loop-mode=natural</td><td>Exécuté</td><td>h264 + aac · 10 image(s)</td></tr>
+<tr><td>cut-video</td><td>film.mov</td><td>start=0.2 · end=1.0 · loop-mode=pingpong</td><td>Exécuté</td><td>h264 · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=mp4 · profile=montage</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=mp4 · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=mp4 · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=mp4 · profile=tv</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=mkv · profile=montage</td><td>Exécuté</td><td>h264 + flac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=mkv · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=mkv · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=mkv · profile=tv</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=mov · profile=montage</td><td>Exécuté</td><td>h264 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=mov · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=mov · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=mov · profile=tv</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=m4v · profile=montage</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=m4v · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=m4v · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=m4v · profile=tv</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=avi · profile=montage</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=avi · profile=youtube</td><td>Exécuté</td><td>mpeg4 + mp3 · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=avi · profile=streaming</td><td>Exécuté</td><td>mpeg4 + mp3 · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=avi · profile=tv</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=webm · profile=montage</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=webm · profile=youtube</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=webm · profile=streaming</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.m4v</td><td>target=webm · profile=tv</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>cut-video</td><td>film.m4v</td><td>start=0.2 · end=1.0 · loop-mode=natural</td><td>Exécuté</td><td>h264 + aac · 10 image(s)</td></tr>
+<tr><td>cut-video</td><td>film.m4v</td><td>start=0.2 · end=1.0 · loop-mode=pingpong</td><td>Exécuté</td><td>h264 · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=mp4 · profile=montage</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=mp4 · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=mp4 · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=mp4 · profile=tv</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=mkv · profile=montage</td><td>Exécuté</td><td>h264 + flac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=mkv · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=mkv · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=mkv · profile=tv</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=mov · profile=montage</td><td>Exécuté</td><td>h264 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=mov · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=mov · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=mov · profile=tv</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=m4v · profile=montage</td><td>Exécuté</td><td>h264 + aac · 19 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=m4v · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 19 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=m4v · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 19 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=m4v · profile=tv</td><td>Exécuté</td><td>h264 + aac · 19 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=avi · profile=montage</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=avi · profile=youtube</td><td>Exécuté</td><td>mpeg4 + mp3 · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=avi · profile=streaming</td><td>Exécuté</td><td>mpeg4 + mp3 · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=avi · profile=tv</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=webm · profile=montage</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=webm · profile=youtube</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=webm · profile=streaming</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.avi</td><td>target=webm · profile=tv</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>cut-video</td><td>film.avi</td><td>start=0.2 · end=1.0 · loop-mode=natural</td><td>Exécuté</td><td>h264 + aac · 10 image(s)</td></tr>
+<tr><td>cut-video</td><td>film.avi</td><td>start=0.2 · end=1.0 · loop-mode=pingpong</td><td>Exécuté</td><td>h264 · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=mp4 · profile=montage</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=mp4 · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=mp4 · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=mp4 · profile=tv</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=mkv · profile=montage</td><td>Exécuté</td><td>h264 + flac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=mkv · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=mkv · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=mkv · profile=tv</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=mov · profile=montage</td><td>Exécuté</td><td>h264 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=mov · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=mov · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=mov · profile=tv</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=m4v · profile=montage</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=m4v · profile=youtube</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=m4v · profile=streaming</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=m4v · profile=tv</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=avi · profile=montage</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=avi · profile=youtube</td><td>Exécuté</td><td>mpeg4 + mp3 · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=avi · profile=streaming</td><td>Exécuté</td><td>mpeg4 + mp3 · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=avi · profile=tv</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=webm · profile=montage</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=webm · profile=youtube</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=webm · profile=streaming</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>convert-video</td><td>film.webm</td><td>target=webm · profile=tv</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>cut-video</td><td>film.webm</td><td>start=0.2 · end=1.0 · loop-mode=natural</td><td>Exécuté</td><td>h264 + aac · 10 image(s)</td></tr>
+<tr><td>cut-video</td><td>film.webm</td><td>start=0.2 · end=1.0 · loop-mode=pingpong</td><td>Exécuté</td><td>h264 · 18 image(s)</td></tr>
+<tr><td>convert-audio</td><td>son.wav</td><td>target=mp3 · profile=high</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>convert-audio</td><td>son.wav</td><td>target=mp3 · profile=small</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>convert-audio</td><td>son.wav</td><td>target=wav · profile=high</td><td>Exécuté</td><td>pcm_s24le</td></tr>
+<tr><td>convert-audio</td><td>son.wav</td><td>target=wav · profile=small</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>convert-audio</td><td>son.wav</td><td>target=flac · profile=high</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>convert-audio</td><td>son.wav</td><td>target=flac · profile=small</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>convert-audio</td><td>son.wav</td><td>target=m4a · profile=high</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>convert-audio</td><td>son.wav</td><td>target=m4a · profile=small</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>convert-audio</td><td>son.wav</td><td>target=ogg · profile=high</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>convert-audio</td><td>son.wav</td><td>target=ogg · profile=small</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>compress-audio</td><td>son.wav</td><td>profile=high</td><td>Exécuté</td><td>adpcm_ms</td></tr>
+<tr><td>compress-audio</td><td>son.wav</td><td>profile=small</td><td>Exécuté</td><td>adpcm_ima_wav</td></tr>
+<tr><td>convert-audio</td><td>son.wave</td><td>target=mp3 · profile=high</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>convert-audio</td><td>son.wave</td><td>target=mp3 · profile=small</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>convert-audio</td><td>son.wave</td><td>target=wav · profile=high</td><td>Exécuté</td><td>pcm_s24le</td></tr>
+<tr><td>convert-audio</td><td>son.wave</td><td>target=wav · profile=small</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>convert-audio</td><td>son.wave</td><td>target=flac · profile=high</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>convert-audio</td><td>son.wave</td><td>target=flac · profile=small</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>convert-audio</td><td>son.wave</td><td>target=m4a · profile=high</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>convert-audio</td><td>son.wave</td><td>target=m4a · profile=small</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>convert-audio</td><td>son.wave</td><td>target=ogg · profile=high</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>convert-audio</td><td>son.wave</td><td>target=ogg · profile=small</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>compress-audio</td><td>son.wave</td><td>profile=high</td><td>Exécuté</td><td>adpcm_ms</td></tr>
+<tr><td>compress-audio</td><td>son.wave</td><td>profile=small</td><td>Exécuté</td><td>adpcm_ima_wav</td></tr>
+<tr><td>convert-audio</td><td>son.mp3</td><td>target=mp3 · profile=high</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>convert-audio</td><td>son.mp3</td><td>target=mp3 · profile=small</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>convert-audio</td><td>son.mp3</td><td>target=wav · profile=high</td><td>Exécuté</td><td>pcm_s24le</td></tr>
+<tr><td>convert-audio</td><td>son.mp3</td><td>target=wav · profile=small</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>convert-audio</td><td>son.mp3</td><td>target=flac · profile=high</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>convert-audio</td><td>son.mp3</td><td>target=flac · profile=small</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>convert-audio</td><td>son.mp3</td><td>target=m4a · profile=high</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>convert-audio</td><td>son.mp3</td><td>target=m4a · profile=small</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>convert-audio</td><td>son.mp3</td><td>target=ogg · profile=high</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>convert-audio</td><td>son.mp3</td><td>target=ogg · profile=small</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>compress-audio</td><td>son.mp3</td><td>profile=high</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>compress-audio</td><td>son.mp3</td><td>profile=small</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>convert-audio</td><td>son.flac</td><td>target=mp3 · profile=high</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>convert-audio</td><td>son.flac</td><td>target=mp3 · profile=small</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>convert-audio</td><td>son.flac</td><td>target=wav · profile=high</td><td>Exécuté</td><td>pcm_s24le</td></tr>
+<tr><td>convert-audio</td><td>son.flac</td><td>target=wav · profile=small</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>convert-audio</td><td>son.flac</td><td>target=flac · profile=high</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>convert-audio</td><td>son.flac</td><td>target=flac · profile=small</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>convert-audio</td><td>son.flac</td><td>target=m4a · profile=high</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>convert-audio</td><td>son.flac</td><td>target=m4a · profile=small</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>convert-audio</td><td>son.flac</td><td>target=ogg · profile=high</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>convert-audio</td><td>son.flac</td><td>target=ogg · profile=small</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>compress-audio</td><td>son.flac</td><td>profile=high</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>compress-audio</td><td>son.flac</td><td>profile=small</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>convert-audio</td><td>son.m4a</td><td>target=mp3 · profile=high</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>convert-audio</td><td>son.m4a</td><td>target=mp3 · profile=small</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>convert-audio</td><td>son.m4a</td><td>target=wav · profile=high</td><td>Exécuté</td><td>pcm_s24le</td></tr>
+<tr><td>convert-audio</td><td>son.m4a</td><td>target=wav · profile=small</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>convert-audio</td><td>son.m4a</td><td>target=flac · profile=high</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>convert-audio</td><td>son.m4a</td><td>target=flac · profile=small</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>convert-audio</td><td>son.m4a</td><td>target=m4a · profile=high</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>convert-audio</td><td>son.m4a</td><td>target=m4a · profile=small</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>convert-audio</td><td>son.m4a</td><td>target=ogg · profile=high</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>convert-audio</td><td>son.m4a</td><td>target=ogg · profile=small</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>compress-audio</td><td>son.m4a</td><td>profile=high</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>compress-audio</td><td>son.m4a</td><td>profile=small</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>convert-audio</td><td>son.ogg</td><td>target=mp3 · profile=high</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>convert-audio</td><td>son.ogg</td><td>target=mp3 · profile=small</td><td>Exécuté</td><td>mp3</td></tr>
+<tr><td>convert-audio</td><td>son.ogg</td><td>target=wav · profile=high</td><td>Exécuté</td><td>pcm_s24le</td></tr>
+<tr><td>convert-audio</td><td>son.ogg</td><td>target=wav · profile=small</td><td>Exécuté</td><td>pcm_s16le</td></tr>
+<tr><td>convert-audio</td><td>son.ogg</td><td>target=flac · profile=high</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>convert-audio</td><td>son.ogg</td><td>target=flac · profile=small</td><td>Exécuté</td><td>flac</td></tr>
+<tr><td>convert-audio</td><td>son.ogg</td><td>target=m4a · profile=high</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>convert-audio</td><td>son.ogg</td><td>target=m4a · profile=small</td><td>Exécuté</td><td>aac</td></tr>
+<tr><td>convert-audio</td><td>son.ogg</td><td>target=ogg · profile=high</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>convert-audio</td><td>son.ogg</td><td>target=ogg · profile=small</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>compress-audio</td><td>son.ogg</td><td>profile=high</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>compress-audio</td><td>son.ogg</td><td>profile=small</td><td>Exécuté</td><td>vorbis</td></tr>
+<tr><td>convert-image</td><td>image.jpg</td><td>target=png · profile=high</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>convert-image</td><td>image.jpg</td><td>target=png · profile=small</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>convert-image</td><td>image.jpg</td><td>target=jpg · profile=high</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>convert-image</td><td>image.jpg</td><td>target=jpg · profile=small</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>convert-image</td><td>image.jpg</td><td>target=webp · profile=high</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>convert-image</td><td>image.jpg</td><td>target=webp · profile=small</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>convert-image</td><td>image.jpg</td><td>target=bmp · profile=high</td><td>Exécuté</td><td>bmp</td></tr>
+<tr><td>convert-image</td><td>image.jpg</td><td>target=bmp · profile=small</td><td>Exécuté</td><td>bmp</td></tr>
+<tr><td>compress-image</td><td>image.jpg</td><td>target=png · profile=high</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>compress-image</td><td>image.jpg</td><td>target=png · profile=small</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>compress-image</td><td>image.jpg</td><td>target=jpg · profile=high</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>compress-image</td><td>image.jpg</td><td>target=jpg · profile=small</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>compress-image</td><td>image.jpg</td><td>target=webp · profile=high</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>compress-image</td><td>image.jpg</td><td>target=webp · profile=small</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>convert-image</td><td>image.jpeg</td><td>target=png · profile=high</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>convert-image</td><td>image.jpeg</td><td>target=png · profile=small</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>convert-image</td><td>image.jpeg</td><td>target=jpg · profile=high</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>convert-image</td><td>image.jpeg</td><td>target=jpg · profile=small</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>convert-image</td><td>image.jpeg</td><td>target=webp · profile=high</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>convert-image</td><td>image.jpeg</td><td>target=webp · profile=small</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>convert-image</td><td>image.jpeg</td><td>target=bmp · profile=high</td><td>Exécuté</td><td>bmp</td></tr>
+<tr><td>convert-image</td><td>image.jpeg</td><td>target=bmp · profile=small</td><td>Exécuté</td><td>bmp</td></tr>
+<tr><td>compress-image</td><td>image.jpeg</td><td>target=png · profile=high</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>compress-image</td><td>image.jpeg</td><td>target=png · profile=small</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>compress-image</td><td>image.jpeg</td><td>target=jpg · profile=high</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>compress-image</td><td>image.jpeg</td><td>target=jpg · profile=small</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>compress-image</td><td>image.jpeg</td><td>target=webp · profile=high</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>compress-image</td><td>image.jpeg</td><td>target=webp · profile=small</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>convert-image</td><td>image.png</td><td>target=png · profile=high</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>convert-image</td><td>image.png</td><td>target=png · profile=small</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>convert-image</td><td>image.png</td><td>target=jpg · profile=high</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>convert-image</td><td>image.png</td><td>target=jpg · profile=small</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>convert-image</td><td>image.png</td><td>target=webp · profile=high</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>convert-image</td><td>image.png</td><td>target=webp · profile=small</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>convert-image</td><td>image.png</td><td>target=bmp · profile=high</td><td>Exécuté</td><td>bmp</td></tr>
+<tr><td>convert-image</td><td>image.png</td><td>target=bmp · profile=small</td><td>Exécuté</td><td>bmp</td></tr>
+<tr><td>compress-image</td><td>image.png</td><td>target=png · profile=high</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>compress-image</td><td>image.png</td><td>target=png · profile=small</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>compress-image</td><td>image.png</td><td>target=jpg · profile=high</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>compress-image</td><td>image.png</td><td>target=jpg · profile=small</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>compress-image</td><td>image.png</td><td>target=webp · profile=high</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>compress-image</td><td>image.png</td><td>target=webp · profile=small</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>convert-image</td><td>alpha.png</td><td>target=png</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>convert-image</td><td>anime.webp</td><td>target=png</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>convert-image</td><td>image.webp</td><td>target=png · profile=high</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>convert-image</td><td>image.webp</td><td>target=png · profile=small</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>convert-image</td><td>alpha.png</td><td>target=jpg</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>convert-image</td><td>anime.webp</td><td>target=jpg</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>convert-image</td><td>image.webp</td><td>target=jpg · profile=high</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>convert-image</td><td>image.webp</td><td>target=jpg · profile=small</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>convert-image</td><td>alpha.png</td><td>target=webp</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>convert-image</td><td>anime.webp</td><td>target=webp</td><td>Animation figée</td><td>webp · 1 image</td></tr>
+<tr><td>convert-image</td><td>image.webp</td><td>target=webp · profile=high</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>convert-image</td><td>image.webp</td><td>target=webp · profile=small</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>convert-image</td><td>alpha.png</td><td>target=bmp</td><td>Exécuté</td><td>bmp</td></tr>
+<tr><td>convert-image</td><td>anime.webp</td><td>target=bmp</td><td>Exécuté</td><td>bmp</td></tr>
+<tr><td>convert-image</td><td>image.webp</td><td>target=bmp · profile=high</td><td>Exécuté</td><td>bmp</td></tr>
+<tr><td>convert-image</td><td>image.webp</td><td>target=bmp · profile=small</td><td>Exécuté</td><td>bmp</td></tr>
+<tr><td>compress-image</td><td>alpha.png</td><td>profile=balanced · target=png</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>compress-image</td><td>anime.webp</td><td>profile=balanced · target=png</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>compress-image</td><td>image.webp</td><td>target=png · profile=high</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>compress-image</td><td>image.webp</td><td>target=png · profile=small</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>compress-image</td><td>alpha.png</td><td>profile=balanced · target=jpg</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>compress-image</td><td>anime.webp</td><td>profile=balanced · target=jpg</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>compress-image</td><td>image.webp</td><td>target=jpg · profile=high</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>compress-image</td><td>image.webp</td><td>target=jpg · profile=small</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>compress-image</td><td>alpha.png</td><td>profile=balanced · target=webp</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>compress-image</td><td>anime.webp</td><td>profile=balanced · target=webp</td><td>Animation figée</td><td>webp · 1 image</td></tr>
+<tr><td>compress-image</td><td>image.webp</td><td>target=webp · profile=high</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>compress-image</td><td>image.webp</td><td>target=webp · profile=small</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>resize-image</td><td>alpha.png</td><td>resize-width=128 · resize-height=96</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>resize-image</td><td>anime.webp</td><td>resize-width=128 · resize-height=96</td><td>Animation figée</td><td>webp · 1 image</td></tr>
+<tr><td>crop-image</td><td>alpha.png</td><td>crop-x=0 · crop-y=0 · crop-width=100 · crop-height=80</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>crop-image</td><td>anime.webp</td><td>crop-x=0 · crop-y=0 · crop-width=100 · crop-height=80</td><td>Animation figée</td><td>webp · 1 image</td></tr>
+<tr><td>convert-to-icon</td><td>alpha.png</td><td>Défaut</td><td>Exécuté</td><td>bmp + bmp + bmp + bmp + bmp + bmp + bmp + bmp + bmp</td></tr>
+<tr><td>convert-to-icon</td><td>anime.webp</td><td>Défaut</td><td>Exécuté</td><td>bmp + bmp + bmp + bmp + bmp + bmp + bmp + bmp + bmp</td></tr>
+<tr><td>convert-image</td><td>image.bmp</td><td>target=png · profile=high</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>convert-image</td><td>image.bmp</td><td>target=png · profile=small</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>convert-image</td><td>image.bmp</td><td>target=jpg · profile=high</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>convert-image</td><td>image.bmp</td><td>target=jpg · profile=small</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>convert-image</td><td>image.bmp</td><td>target=webp · profile=high</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>convert-image</td><td>image.bmp</td><td>target=webp · profile=small</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>convert-image</td><td>image.bmp</td><td>target=bmp · profile=high</td><td>Exécuté</td><td>bmp</td></tr>
+<tr><td>convert-image</td><td>image.bmp</td><td>target=bmp · profile=small</td><td>Exécuté</td><td>bmp</td></tr>
+<tr><td>compress-image</td><td>image.bmp</td><td>target=png · profile=high</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>compress-image</td><td>image.bmp</td><td>target=png · profile=small</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>compress-image</td><td>image.bmp</td><td>target=jpg · profile=high</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>compress-image</td><td>image.bmp</td><td>target=jpg · profile=small</td><td>Exécuté</td><td>mjpeg</td></tr>
+<tr><td>compress-image</td><td>image.bmp</td><td>target=webp · profile=high</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>compress-image</td><td>image.bmp</td><td>target=webp · profile=small</td><td>Exécuté</td><td>webp</td></tr>
+<tr><td>compress-audio</td><td>surround.wav</td><td>profile=high</td><td>Refus ou échec</td><td>Ce fichier semble endommagé, incomplet ou illisible.</td></tr>
+<tr><td>compress-audio</td><td>surround.wav</td><td>profile=small</td><td>Exécuté</td><td>adpcm_ima_wav</td></tr>
+<tr><td>interpolate-video</td><td>deux.mp4</td><td>interpolate-fps=50</td><td>Sortie sans vidéo décodable</td><td>.mp4 · 0 image(s)</td></tr>
+<tr><td>interpolate-video</td><td>court.mp4</td><td>interpolate-fps=24</td><td>Exécuté</td><td>h264 + aac · 3 image(s)</td></tr>
+<tr><td>interpolate-video</td><td>court.mkv</td><td>interpolate-fps=24</td><td>Sortie sans vidéo décodable</td><td>h264 + aac · 0 image(s)</td></tr>
+<tr><td>interpolate-video</td><td>court.mov</td><td>interpolate-fps=24</td><td>Exécuté</td><td>h264 + aac · 3 image(s)</td></tr>
+<tr><td>interpolate-video</td><td>court.m4v</td><td>interpolate-fps=24</td><td>Exécuté</td><td>h264 + aac · 3 image(s)</td></tr>
+<tr><td>interpolate-video</td><td>court.avi</td><td>interpolate-fps=24</td><td>Sortie sans vidéo décodable</td><td>mpeg4 + mp3 · 0 image(s)</td></tr>
+<tr><td>interpolate-video</td><td>court.webm</td><td>interpolate-fps=24</td><td>Sortie sans vidéo décodable</td><td>vp9 + opus · 0 image(s)</td></tr>
+<tr><td>image-to-pdf</td><td>anime.webp</td><td>image-to-pdf-settings={&quot;Items&quot;: [{&quot;SourcePath&quot;: &quot;C:\\Users\\Adrien\\AppData\\Local\\Temp\\FrameShift formats ba18356\\anime.webp&quot;}]}</td><td>Exécuté</td><td>PDF · 1 page(s)</td></tr>
+<tr><td>rotate-flip-image</td><td>anime.webp</td><td>rotate-angle=cw90</td><td>Animation figée</td><td>webp · 1 image</td></tr>
+<tr><td>image-to-pdf</td><td>alpha.png</td><td>image-to-pdf-settings={&quot;Items&quot;: [{&quot;SourcePath&quot;: &quot;C:\\Users\\Adrien\\AppData\\Local\\Temp\\FrameShift formats ba18356\\alpha.png&quot;}]}</td><td>Exécuté</td><td>PDF · 1 page(s)</td></tr>
+<tr><td>rotate-flip-image</td><td>alpha.png</td><td>rotate-angle=cw90</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>upscale-video</td><td>film.mp4</td><td>upscale-model=realesr-animevideov3 · upscale-scale=2</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>interpolate-video-rife</td><td>film.mp4</td><td>interpolate-model-id=rife-v426-x2 · interpolate-multiplier=2</td><td>Exécuté</td><td>h264 + aac · 35 image(s)</td></tr>
+<tr><td>create-subtitles-video</td><td>film.mp4</td><td>subtitles-model=whisper-turbo</td><td>Exécuté</td><td>.srt</td></tr>
+<tr><td>remove-noise-video</td><td>film.mp4</td><td>Défaut</td><td>Modèle absent</td><td>Modèle IA introuvable. Lancez FrameShift.exe --action remove-noise-video depuis l’Explorateur pour le télécharger d’abord.</td></tr>
+<tr><td>upscale-video</td><td>film.mkv</td><td>upscale-model=realesr-animevideov3 · upscale-scale=2</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>interpolate-video-rife</td><td>film.mkv</td><td>interpolate-model-id=rife-v426-x2 · interpolate-multiplier=2</td><td>Exécuté</td><td>h264 + aac · 35 image(s)</td></tr>
+<tr><td>create-subtitles-video</td><td>film.mkv</td><td>subtitles-model=whisper-turbo</td><td>Exécuté</td><td>.srt</td></tr>
+<tr><td>remove-noise-video</td><td>film.mkv</td><td>Défaut</td><td>Modèle absent</td><td>Modèle IA introuvable. Lancez FrameShift.exe --action remove-noise-video depuis l’Explorateur pour le télécharger d’abord.</td></tr>
+<tr><td>upscale-video</td><td>film.mov</td><td>upscale-model=realesr-animevideov3 · upscale-scale=2</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>interpolate-video-rife</td><td>film.mov</td><td>interpolate-model-id=rife-v426-x2 · interpolate-multiplier=2</td><td>Exécuté</td><td>h264 + aac · 35 image(s)</td></tr>
+<tr><td>create-subtitles-video</td><td>film.mov</td><td>subtitles-model=whisper-turbo</td><td>Exécuté</td><td>.srt</td></tr>
+<tr><td>remove-noise-video</td><td>film.mov</td><td>Défaut</td><td>Modèle absent</td><td>Modèle IA introuvable. Lancez FrameShift.exe --action remove-noise-video depuis l’Explorateur pour le télécharger d’abord.</td></tr>
+<tr><td>upscale-video</td><td>film.m4v</td><td>upscale-model=realesr-animevideov3 · upscale-scale=2</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>interpolate-video-rife</td><td>film.m4v</td><td>interpolate-model-id=rife-v426-x2 · interpolate-multiplier=2</td><td>Exécuté</td><td>h264 + aac · 35 image(s)</td></tr>
+<tr><td>create-subtitles-video</td><td>film.m4v</td><td>subtitles-model=whisper-turbo</td><td>Exécuté</td><td>.srt</td></tr>
+<tr><td>remove-noise-video</td><td>film.m4v</td><td>Défaut</td><td>Modèle absent</td><td>Modèle IA introuvable. Lancez FrameShift.exe --action remove-noise-video depuis l’Explorateur pour le télécharger d’abord.</td></tr>
+<tr><td>upscale-video</td><td>film.avi</td><td>upscale-model=realesr-animevideov3 · upscale-scale=2</td><td>Exécuté</td><td>mpeg4 + mp3 · 18 image(s)</td></tr>
+<tr><td>interpolate-video-rife</td><td>film.avi</td><td>interpolate-model-id=rife-v426-x2 · interpolate-multiplier=2</td><td>Exécuté</td><td>mpeg4 + mp3 · 35 image(s)</td></tr>
+<tr><td>create-subtitles-video</td><td>film.avi</td><td>subtitles-model=whisper-turbo</td><td>Exécuté</td><td>.srt</td></tr>
+<tr><td>remove-noise-video</td><td>film.avi</td><td>Défaut</td><td>Modèle absent</td><td>Modèle IA introuvable. Lancez FrameShift.exe --action remove-noise-video depuis l’Explorateur pour le télécharger d’abord.</td></tr>
+<tr><td>upscale-video</td><td>film.webm</td><td>upscale-model=realesr-animevideov3 · upscale-scale=2</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>interpolate-video-rife</td><td>film.webm</td><td>interpolate-model-id=rife-v426-x2 · interpolate-multiplier=2</td><td>Exécuté</td><td>vp9 + opus · 35 image(s)</td></tr>
+<tr><td>create-subtitles-video</td><td>film.webm</td><td>subtitles-model=whisper-turbo</td><td>Exécuté</td><td>.srt</td></tr>
+<tr><td>remove-noise-video</td><td>film.webm</td><td>Défaut</td><td>Modèle absent</td><td>Modèle IA introuvable. Lancez FrameShift.exe --action remove-noise-video depuis l’Explorateur pour le télécharger d’abord.</td></tr>
+<tr><td>create-subtitles-audio</td><td>son.wav</td><td>subtitles-model=whisper-turbo</td><td>Exécuté</td><td>.srt</td></tr>
+<tr><td>separate-audio</td><td>son.wav</td><td>Défaut</td><td>Exécuté</td><td>4 pistes WAV</td></tr>
+<tr><td>remove-noise</td><td>son.wav</td><td>Défaut</td><td>Modèle absent</td><td>Modèle IA introuvable. Lancez FrameShift.exe --action remove-noise depuis l’Explorateur pour le télécharger d’abord.</td></tr>
+<tr><td>create-subtitles-audio</td><td>son.wave</td><td>subtitles-model=whisper-turbo</td><td>Exécuté</td><td>.srt</td></tr>
+<tr><td>create-subtitles-audio</td><td>son.mp3</td><td>subtitles-model=whisper-turbo</td><td>Exécuté</td><td>.srt</td></tr>
+<tr><td>separate-audio</td><td>son.mp3</td><td>Défaut</td><td>Exécuté</td><td>4 pistes WAV</td></tr>
+<tr><td>remove-noise</td><td>son.mp3</td><td>Défaut</td><td>Modèle absent</td><td>Modèle IA introuvable. Lancez FrameShift.exe --action remove-noise depuis l’Explorateur pour le télécharger d’abord.</td></tr>
+<tr><td>create-subtitles-audio</td><td>son.flac</td><td>subtitles-model=whisper-turbo</td><td>Exécuté</td><td>.srt</td></tr>
+<tr><td>separate-audio</td><td>son.flac</td><td>Défaut</td><td>Exécuté</td><td>4 pistes WAV</td></tr>
+<tr><td>remove-noise</td><td>son.flac</td><td>Défaut</td><td>Modèle absent</td><td>Modèle IA introuvable. Lancez FrameShift.exe --action remove-noise depuis l’Explorateur pour le télécharger d’abord.</td></tr>
+<tr><td>create-subtitles-audio</td><td>son.m4a</td><td>subtitles-model=whisper-turbo</td><td>Exécuté</td><td>.srt</td></tr>
+<tr><td>separate-audio</td><td>son.m4a</td><td>Défaut</td><td>Exécuté</td><td>4 pistes WAV</td></tr>
+<tr><td>remove-noise</td><td>son.m4a</td><td>Défaut</td><td>Modèle absent</td><td>Modèle IA introuvable. Lancez FrameShift.exe --action remove-noise depuis l’Explorateur pour le télécharger d’abord.</td></tr>
+<tr><td>create-subtitles-audio</td><td>son.ogg</td><td>subtitles-model=whisper-turbo</td><td>Exécuté</td><td>.srt</td></tr>
+<tr><td>separate-audio</td><td>son.ogg</td><td>Défaut</td><td>Refus ou échec</td><td>Échec de la séparation audio : Le type de flux d’octets de l’URL spécifiée n’est pas pris en charge. (0xC00D36C4)</td></tr>
+<tr><td>remove-noise</td><td>son.ogg</td><td>Défaut</td><td>Modèle absent</td><td>Modèle IA introuvable. Lancez FrameShift.exe --action remove-noise depuis l’Explorateur pour le télécharger d’abord.</td></tr>
+<tr><td>create-subtitles-audio</td><td>son.aac</td><td>subtitles-model=whisper-turbo</td><td>Exécuté</td><td>.srt</td></tr>
+<tr><td>separate-audio</td><td>son.aac</td><td>Défaut</td><td>Exécuté</td><td>4 pistes WAV</td></tr>
+<tr><td>create-subtitles-audio</td><td>son.wma</td><td>subtitles-model=whisper-turbo</td><td>Exécuté</td><td>.srt</td></tr>
+<tr><td>separate-audio</td><td>son.wma</td><td>Défaut</td><td>Exécuté</td><td>4 pistes WAV</td></tr>
+<tr><td>upscale-image</td><td>image.jpg</td><td>upscale-model=realesr-animevideov3-x2</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>remove-background</td><td>image.jpg</td><td>Défaut</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>upscale-image</td><td>image.jpeg</td><td>upscale-model=realesr-animevideov3-x2</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>remove-background</td><td>image.jpeg</td><td>Défaut</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>upscale-image</td><td>image.png</td><td>upscale-model=realesr-animevideov3-x2</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>remove-background</td><td>image.png</td><td>Défaut</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>upscale-image</td><td>image.webp</td><td>upscale-model=realesr-animevideov3-x2</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>remove-background</td><td>image.webp</td><td>Défaut</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>upscale-image</td><td>image.bmp</td><td>upscale-model=realesr-animevideov3-x2</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>remove-background</td><td>image.bmp</td><td>Défaut</td><td>Exécuté</td><td>png</td></tr>
+<tr><td>upscale-video</td><td>multipiste.mkv</td><td>upscale-model=realesr-animevideov3 · upscale-scale=2</td><td>Exécuté</td><td>h264 + aac + pcm_s16le · 17 image(s)</td></tr>
+<tr><td>interpolate-video-rife</td><td>multipiste.mkv</td><td>interpolate-model-id=rife-v426-x2 · interpolate-multiplier=2</td><td>Exécuté</td><td>h264 + aac + pcm_s16le · 35 image(s)</td></tr>
+<tr><td>upscale-video</td><td>legende.mp4</td><td>upscale-model=realesr-animevideov3 · upscale-scale=2</td><td>Sous-titres perdus</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>interpolate-video-rife</td><td>legende.mp4</td><td>interpolate-model-id=rife-v426-x2 · interpolate-multiplier=2</td><td>Sous-titres perdus</td><td>h264 + aac · 35 image(s)</td></tr>
+<tr><td>extract-text</td><td>image.jpg</td><td>ocr-model=tiny · ocr-format=pdf · ocr-device=cpu</td><td>Exécuté</td><td>PDF · 1 page(s)</td></tr>
+<tr><td>extract-text</td><td>image.jpeg</td><td>ocr-model=tiny · ocr-format=pdf · ocr-device=cpu</td><td>Exécuté</td><td>PDF · 1 page(s)</td></tr>
+<tr><td>extract-text</td><td>image.png</td><td>ocr-model=tiny · ocr-format=pdf · ocr-device=cpu</td><td>Exécuté</td><td>PDF · 1 page(s)</td></tr>
+<tr><td>extract-text</td><td>image.webp</td><td>ocr-model=tiny · ocr-format=pdf · ocr-device=cpu</td><td>Exécuté</td><td>PDF · 1 page(s)</td></tr>
+<tr><td>extract-text</td><td>image.bmp</td><td>ocr-model=tiny · ocr-format=pdf · ocr-device=cpu</td><td>Exécuté</td><td>PDF · 1 page(s)</td></tr>
+<tr><td>extract-text</td><td>image_image_to_pdf.pdf</td><td>ocr-model=tiny · ocr-format=pdf · ocr-device=cpu</td><td>Exécuté</td><td>PDF · 1 page(s)</td></tr>
+<tr><td>remove-noise-video (remux isolé)</td><td>film.mp4</td><td>mono</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>remove-noise-video (remux isolé)</td><td>film.mkv</td><td>mono</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>remove-noise-video (remux isolé)</td><td>film.mov</td><td>mono</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>remove-noise-video (remux isolé)</td><td>film.m4v</td><td>mono</td><td>Exécuté</td><td>h264 + aac · 18 image(s)</td></tr>
+<tr><td>remove-noise-video (remux isolé)</td><td>film.avi</td><td>mono</td><td>Exécuté</td><td>mpeg4 + pcm_s16le · 18 image(s)</td></tr>
+<tr><td>remove-noise-video (remux isolé)</td><td>film.webm</td><td>mono</td><td>Exécuté</td><td>vp9 + opus · 18 image(s)</td></tr>
+<tr><td>remove-noise-video (remux isolé)</td><td>multipiste.mkv</td><td>mono</td><td>Piste audio perdue</td><td>h264 + aac · 18 image(s)</td></tr>
+</tbody></table></main><script>const q=document.querySelector('#q'),rows=[...document.querySelectorAll('tbody tr')];function filter(){let n=0;for(const r of rows){r.hidden=!r.textContent.toLowerCase().includes(q.value.toLowerCase());if(!r.hidden)n++}document.querySelector('#count').textContent=n+' essais affichés'}q.oninput=filter;filter()</script></html>

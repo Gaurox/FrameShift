@@ -58,6 +58,7 @@ public sealed class ConvertToIconAction : IFrameShiftAction
 
         try
         {
+            SafeImageReader.RequireStillImage(request.InputPath);
             Directory.CreateDirectory(tempDirectory);
 
             var pngFiles = new List<string>(settings.Sizes.Count);
@@ -159,7 +160,7 @@ public sealed class ConvertToIconAction : IFrameShiftAction
             "-progress", "pipe:1",
             "-nostats",
             "-y",
-            "-i", inputPath,
+            "-f", "image2", "-pattern_type", "none", "-i", inputPath,
             "-frames:v", "1",
             "-vf", filter,
             "-update", "1",

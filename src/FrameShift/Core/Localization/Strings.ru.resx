@@ -6056,4 +6056,5 @@
   <data name="BalanceVolume_Processing" xml:space="preserve"><value>Выравнивание громкости…</value></data>
   <data name="ExplorerMenu_balance_volume" xml:space="preserve"><value>Выровнять громкость</value></data>
 <data name="Settings_ModelSaveFailed" xml:space="preserve"><value>Не удалось сохранить папку моделей.</value></data>
+<data name="Image_AnimatedInputUnsupported" xml:space="preserve"><value>Для этого действия требуется статическое изображение. Выбрано анимированное изображение.</value></data>
 </root>

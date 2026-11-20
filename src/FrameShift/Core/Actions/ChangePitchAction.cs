@@ -42,10 +42,10 @@ public sealed class ChangePitchAction : IFrameShiftAction
         }
 
         var sourceExtension = NormalizeExtension(Path.GetExtension(request.InputPath));
-        if (!IsSupportedExtension(sourceExtension))
+        if (!AudioConversionCatalog.IsEditableExtension(sourceExtension))
         {
             return new ActionExecutionResult(false, MediaActionMessages.UnsupportedSourceFormat(
-                sourceExtension, GetSupportedFormatsText()));
+                sourceExtension, AudioConversionCatalog.EditableFormatsText));
         }
 
         if (!ChangePitchSettings.TryFromOptions(request.Options, out var settings, out var settingsError) || settings is null)
@@ -180,7 +180,8 @@ public sealed class ChangePitchAction : IFrameShiftAction
             ".mp3"  => new AudioEncodingPlan("Audio", "libmp3lame", ["-b:a", "320k"]),
             ".wav"  => new AudioEncodingPlan("Audio", "pcm_s16le", []),
             ".flac" => new AudioEncodingPlan("Audio", "flac", ["-compression_level", "5"]),
-            ".m4a"  => new AudioEncodingPlan("Audio", "aac", ["-b:a", "256k"]),
+            ".wma" => new AudioEncodingPlan("Audio", "wmav2", ["-b:a", "192k", "-ar", "44100", "-ac", "2"]),
+            ".aac" or ".m4a" => new AudioEncodingPlan("Audio", "aac", ["-b:a", "256k"]),
             ".ogg"  => new AudioEncodingPlan("Audio", "libvorbis", ["-q:a", "6"]),
             _       => throw new NotSupportedException(L.Format("ChangePitchAction_Unsupported_audio_extension_0_433af169",extension))
         };
@@ -191,15 +192,5 @@ public sealed class ChangePitchAction : IFrameShiftAction
         return string.IsNullOrWhiteSpace(extension)
             ? string.Empty
             : extension.Trim().ToLowerInvariant();
-    }
-
-    private static bool IsSupportedExtension(string extension)
-    {
-        return extension is ".wav" or ".wave" or ".mp3" or ".flac" or ".m4a" or ".ogg";
-    }
-
-    private static string GetSupportedFormatsText()
-    {
-        return ".wav, .mp3, .flac, .m4a, .ogg";
     }
 }

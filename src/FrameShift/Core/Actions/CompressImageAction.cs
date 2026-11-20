@@ -64,6 +64,7 @@ public sealed class CompressImageAction : IFrameShiftAction
 
         try
         {
+            SafeImageReader.RequireStillImage(request.InputPath);
             if (settings.TargetBytes.HasValue)
             {
                 return await ExecuteTargetSizeAsync(request, settings, ffmpegPath, output, cancellationToken).ConfigureAwait(false);
@@ -211,7 +212,7 @@ public sealed class CompressImageAction : IFrameShiftAction
             "-progress", "pipe:1",
             "-nostats",
             "-y",
-            "-i", inputPath,
+            "-f", "image2", "-pattern_type", "none", "-i", inputPath,
             "-frames:v", "1"
         };
 
@@ -227,7 +228,7 @@ public sealed class CompressImageAction : IFrameShiftAction
             "-hide_banner",
             "-loglevel", "error",
             "-y",
-            "-i", inputPath,
+            "-f", "image2", "-pattern_type", "none", "-i", inputPath,
             "-frames:v", "1"
         };
 

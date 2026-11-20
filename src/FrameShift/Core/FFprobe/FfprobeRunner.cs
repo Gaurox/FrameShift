@@ -55,7 +55,7 @@ public sealed class FfprobeRunner
         CancellationToken cancellationToken,
         bool includeChapters = false)
     {
-        const string entries = "format=duration,start_time:stream=index,codec_type,codec_name,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,nb_frames,duration,start_time,sample_rate,channels,pix_fmt,color_space,color_transfer,color_primaries,color_range,profile,bits_per_raw_sample,bit_rate:stream_disposition=attached_pic:stream_tags=rotate:stream_side_data=rotation,side_data_type,max_luminance,max_content";
+        const string entries = "format=duration,start_time:stream=index,codec_type,codec_name,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,nb_frames,duration,start_time,sample_rate,channels,pix_fmt,color_space,color_transfer,color_primaries,color_range,profile,bits_per_raw_sample,bit_rate:stream_disposition=attached_pic:stream_tags=rotate,DURATION:stream_side_data=rotation,side_data_type,max_luminance,max_content";
         var arguments = new[]
         {
             "-v", "error",
@@ -209,6 +209,17 @@ public sealed class FfprobeRunner
                     {
                         videoStreamDurationSeconds = parsedStreamDuration;
                     }
+                    else if (streamElement.TryGetProperty("tags", out var tags))
+                    {
+                        // Matroska writes the end timestamp in nanosecond precision as HH:MM:SS.fffffffff.
+                        var endTag = GetStringValue(tags, "DURATION");
+                        var dot = endTag?.IndexOf('.') ?? -1;
+                        if (dot >= 0 && endTag!.Length > dot + 8)
+                            endTag = endTag[..(dot + 8)];
+                        if (TimeSpan.TryParse(endTag, CultureInfo.InvariantCulture, out var end) &&
+                            end.TotalSeconds > videoStartSeconds)
+                            videoStreamDurationSeconds = end.TotalSeconds - videoStartSeconds;
+                    }
                 }
             }
 
@@ -274,6 +285,7 @@ public sealed class FfprobeRunner
                 VideoProfile = videoProfile,
                 VideoBitDepth = videoBitDepth,
                 VideoBitRate = videoBitRate,
+                VideoDurationSeconds = videoStreamDurationSeconds,
                 VideoStartSeconds = videoStartSeconds,
                 FormatStartSeconds = formatStartSeconds,
                 VideoSampleAspectRatio = videoSampleAspectRatio,
@@ -308,6 +320,15 @@ public sealed class FfprobeRunner
             chapters.Add(new MediaChapter(start, end, tags));
         }
         return chapters;
+    }
+
+    internal async Task<bool> HasDecodableVideoFrameAsync(string executable, string path, CancellationToken token)
+    {
+        var result = await RunProbeAsync(executable, ["-v", "error", "-threads", "2",
+            "-select_streams", "V:0", "-read_intervals", "%+#32", "-count_frames",
+            "-show_entries", "stream=nb_read_frames", "-of", "default=nw=1:nk=1", path], token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        return result.Success && int.TryParse(result.Output.Trim(), out var frames) && frames > 0;
     }
 
     private async Task<double?> TryReadHdrPeakAsync(string executable, string source, CancellationToken token)

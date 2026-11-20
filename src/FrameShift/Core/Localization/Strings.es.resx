@@ -6056,4 +6056,5 @@ Los archivos WAV se crean junto al origen, con nombres únicos.</value>
   <data name="BalanceVolume_Processing" xml:space="preserve"><value>Equilibrando el volumen…</value></data>
   <data name="ExplorerMenu_balance_volume" xml:space="preserve"><value>Equilibrar volumen</value></data>
 <data name="Settings_ModelSaveFailed" xml:space="preserve"><value>No se pudo guardar la carpeta de modelos.</value></data>
+<data name="Image_AnimatedInputUnsupported" xml:space="preserve"><value>Esta acción requiere una imagen fija. La imagen seleccionada es animada.</value></data>
 </root>

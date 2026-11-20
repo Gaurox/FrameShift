@@ -6,6 +6,7 @@ using FrameShift.Core.Actions;
 using PdfSharp.Drawing;
 using PdfSharp.Pdf;
 using SixLabors.ImageSharp.Formats.Png;
+using SixLabors.ImageSharp.Processing;
 
 namespace FrameShift.Core.Helpers;
 
@@ -36,51 +37,31 @@ public sealed class ImageToPdfPdfExporter
 
             XImage image;
             MemoryStream? cropStream = null;
-            Bitmap? croppedBitmap = null;
             try
             {
                 var crop = item.GetCrop();
                 var hasCrop = !ImageToPdfGeometry.IsDefaultCrop(crop);
-                var extension = Path.GetExtension(item.SourcePath).ToLowerInvariant();
-                var needsRasterize = hasCrop || extension == ".webp";
-
-                if (needsRasterize)
+                var info = SafeImageReader.Identify(item.SourcePath);
+                var exif = info.Metadata.ExifProfile;
+                if (!hasCrop && info.Metadata.DecodedImageFormat?.Name == "JPEG" &&
+                    (exif is null || !exif.TryGetValue(SixLabors.ImageSharp.Metadata.Profiles.Exif.ExifTag.Orientation,
+                        out var orientation) || orientation.Value == 1))
                 {
-                    Bitmap sourceBitmap;
-                    if (extension == ".webp")
-                    {
-                        // GDI+ ne lit pas le WebP — on passe par ImageSharp
-                        using var webpMs = new MemoryStream();
-                        using (var imgSharp = FrameShift.Core.Helpers.SafeImageReader.Load<SixLabors.ImageSharp.PixelFormats.Rgba32>(item.SourcePath))
-                            imgSharp.Save(webpMs, new PngEncoder());
-                        webpMs.Position = 0;
-                        sourceBitmap = new Bitmap(webpMs);
-                    }
-                    else
-                    {
-                        sourceBitmap = new Bitmap(item.SourcePath);
-                    }
-
-                    using (sourceBitmap)
-                    {
-                        Bitmap renderSource = sourceBitmap;
-                        if (hasCrop)
-                        {
-                            var sourceRect = ImageToPdfGeometry.GetBitmapSourceRectFromCrop(sourceBitmap.Size, crop);
-                            croppedBitmap = new Bitmap(sourceRect.Width, sourceRect.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-                            using var cropGraphics = Graphics.FromImage(croppedBitmap);
-                            cropGraphics.DrawImage(sourceBitmap, new Rectangle(0, 0, croppedBitmap.Width, croppedBitmap.Height), sourceRect, GraphicsUnit.Pixel);
-                            renderSource = croppedBitmap;
-                        }
-                        cropStream = new MemoryStream();
-                        renderSource.Save(cropStream, System.Drawing.Imaging.ImageFormat.Png);
-                        cropStream.Position = 0;
-                    }
-                    image = XImage.FromStream(cropStream);
+                    image = XImage.FromFile(item.SourcePath);
                 }
                 else
                 {
-                    image = XImage.FromFile(item.SourcePath);
+                    using var decoded = SafeImageReader.LoadFirstFrame<SixLabors.ImageSharp.PixelFormats.Rgba32>(item.SourcePath);
+                    decoded.Mutate(image => image.AutoOrient());
+                    if (hasCrop)
+                    {
+                        var rect = ImageToPdfGeometry.GetBitmapSourceRectFromCrop(new Size(decoded.Width, decoded.Height), crop);
+                        decoded.Mutate(image => image.Crop(new SixLabors.ImageSharp.Rectangle(rect.X, rect.Y, rect.Width, rect.Height)));
+                    }
+                    cropStream = new MemoryStream();
+                    decoded.Save(cropStream, new PngEncoder { BitDepth = PngBitDepth.Bit8, ColorType = PngColorType.RgbWithAlpha });
+                    cropStream.Position = 0;
+                    image = XImage.FromStream(cropStream);
                 }
             }
             catch (UnauthorizedAccessException ex)
@@ -137,7 +118,6 @@ public sealed class ImageToPdfPdfExporter
             }
             finally
             {
-                croppedBitmap?.Dispose();
                 cropStream?.Dispose();
             }
         }

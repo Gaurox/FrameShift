@@ -39,15 +39,17 @@ internal sealed class AudioSeparationEngine : IDisposable
         StemSelection stems,
         bool preferGpu,
         IProgress<AudioSeparationProgress> progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? decodedInput = null)
     {
         await Task.Run(
-            () => SeparateCore(inputPath, stems, preferGpu, progress, cancellationToken),
+            () => SeparateCore(inputPath, decodedInput ?? inputPath, stems, preferGpu, progress, cancellationToken),
             cancellationToken).ConfigureAwait(false);
     }
 
     private void SeparateCore(
         string inputPath,
+        string decodedInput,
         StemSelection stems,
         bool preferGpu,
         IProgress<AudioSeparationProgress> progress,
@@ -57,7 +59,7 @@ internal sealed class AudioSeparationEngine : IDisposable
 
         cancellationToken.ThrowIfCancellationRequested();
         progress.Report(new AudioSeparationProgress(1, 0, 0, L.Get("AudioSeparationEngine_Loading_audio_edd11db2")));
-        using var reader = new AudioChunkReader(inputPath, cancellationToken);
+        using var reader = new AudioChunkReader(decodedInput, cancellationToken);
 
         progress.Report(new AudioSeparationProgress(5, 0, 0, L.Get("AudioSeparationEngine_Loading_model_78fa2536")));
         EnsureSession(preferGpu, cancellationToken);

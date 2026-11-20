@@ -170,7 +170,7 @@ public sealed class AddSubtitlesToVideoPlannerTests
             hasAudio: true);
 
         Assert.Contains("-vf", arguments);
-        Assert.Contains("ass=filename='C\\:/path with spaces/track.ass'", arguments);
+        Assert.Contains("ass=filename='C\\:/path with spaces/track.ass',pad=ceil(iw/2)*2:ceil(ih/2)*2", arguments);
         Assert.Contains("-c:a", arguments);
         Assert.Contains("copy", arguments);
     }

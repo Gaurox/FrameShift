@@ -23,9 +23,9 @@ internal static partial class Program
         }
 
         var sourceExtension = System.IO.Path.GetExtension(inputPaths[0]).ToLowerInvariant();
-        if (sourceExtension is not (".wav" or ".wave" or ".mp3" or ".flac" or ".m4a" or ".ogg"))
+        if (!AudioConversionCatalog.IsEditableExtension(sourceExtension))
         {
-            ShowCliError(MediaActionMessages.UnsupportedSourceFormat(sourceExtension, ".wav, .mp3, .flac, .m4a, .ogg"));
+            ShowCliError(MediaActionMessages.UnsupportedSourceFormat(sourceExtension, AudioConversionCatalog.EditableFormatsText));
             return false;
         }
 
@@ -73,9 +73,9 @@ internal static partial class Program
         }
 
         var sourceExtension = System.IO.Path.GetExtension(inputPaths[0]).ToLowerInvariant();
-        if (sourceExtension is not (".wav" or ".wave" or ".mp3" or ".flac" or ".m4a" or ".ogg"))
+        if (!AudioConversionCatalog.IsEditableExtension(sourceExtension))
         {
-            ShowCliError(MediaActionMessages.UnsupportedSourceFormat(sourceExtension, ".wav, .mp3, .flac, .m4a, .ogg"));
+            ShowCliError(MediaActionMessages.UnsupportedSourceFormat(sourceExtension, AudioConversionCatalog.EditableFormatsText));
             return false;
         }
 

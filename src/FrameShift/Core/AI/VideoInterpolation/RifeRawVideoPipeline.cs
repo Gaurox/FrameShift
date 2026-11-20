@@ -82,8 +82,8 @@ internal sealed class RifeRawVideoPipeline
             PipelineDescription = "Video -> FFmpeg rawvideo stdout -> memory frames -> float tensors -> ONNX -> rawvideo stdin -> FFmpeg encode"
         };
 
-        var decodeArguments = BuildDecodeArguments(sourceVideoPath);
-        var encodeArguments = BuildEncodeArguments(sourceVideoPath, outputPath, targetFpsText, width, height, hasAudio, settings, sampleRate, videoCodec, videoArgs);
+        var decodeArguments = BuildDecodeArguments(sourceVideoPath, probe);
+        var encodeArguments = BuildEncodeArguments(sourceVideoPath, outputPath, targetFpsText, width, height, hasAudio, settings, sampleRate, videoCodec, videoArgs, probe);
 
         var totalStopwatch = Stopwatch.StartNew();
 
@@ -278,7 +278,7 @@ internal sealed class RifeRawVideoPipeline
         }
     }
 
-    internal static IReadOnlyList<string> BuildDecodeArguments(string sourceVideoPath)
+    internal static IReadOnlyList<string> BuildDecodeArguments(string sourceVideoPath, MediaProbeResult? probe = null)
     {
         return
         [
@@ -290,7 +290,7 @@ internal sealed class RifeRawVideoPipeline
             "-an",
             "-sn",
             "-dn",
-            "-fps_mode", "passthrough",
+            .. AiVideoTimeline.Decode(probe), "-fps_mode", "passthrough",
             "-pix_fmt", "rgb24",
             "-f", "rawvideo",
             "-"
@@ -307,75 +307,21 @@ internal sealed class RifeRawVideoPipeline
         RifeInterpolateVideoSettings settings,
         int sampleRate,
         string videoCodec,
-        IReadOnlyList<string> videoArgs)
+        IReadOnlyList<string> videoArgs, MediaProbeResult? probe = null)
     {
-        var sizeText = $"{width}x{height}";
-        if (settings.PreservesAudio && hasAudio)
-        {
-            if (settings.IsSlowMotion)
-            {
-                var audioFilter = RifeInterpolateVideoAction.BuildSlowMotionAudioFilter(settings, sampleRate);
-                return
-                [
-                    "-hide_banner",
-                    "-loglevel", "error",
-                    "-nostats",
-                    "-y",
-                    "-f", "rawvideo",
-                    "-pix_fmt", "rgb24",
-                    "-video_size", sizeText,
-                    "-framerate", targetFpsText,
-                    "-i", "-",
-                    "-i", sourceVideoPath,
-                    "-filter_complex", $"[1:a]{audioFilter}[a]",
-                    "-map", "0:v:0",
-                    "-map", "[a]",
-                    "-c:v", videoCodec,
-                    .. videoArgs,
-                    .. RifeInterpolateVideoAction.GetAudioCodecArgs(Path.GetExtension(outputPath)),
-                    "-shortest",
-                    outputPath
-                ];
-            }
-
-            return
-            [
-                "-hide_banner",
-                "-loglevel", "error",
-                "-nostats",
-                "-y",
-                "-f", "rawvideo",
-                "-pix_fmt", "rgb24",
-                "-video_size", sizeText,
-                "-framerate", targetFpsText,
-                "-i", "-",
-                "-i", sourceVideoPath,
-                "-map", "0:v:0",
-                "-map", "1:a?",
-                "-c:v", videoCodec,
-                .. videoArgs,
-                "-c:a", "copy",
-                "-shortest",
-                outputPath
-            ];
-        }
-
-        return
+        List<string> arguments =
         [
-            "-hide_banner",
-            "-loglevel", "error",
-            "-nostats",
-            "-y",
-            "-f", "rawvideo",
-            "-pix_fmt", "rgb24",
-            "-video_size", sizeText,
-            "-framerate", targetFpsText,
-            "-i", "-",
-            "-map", "0:v:0",
-            "-c:v", videoCodec,
-            .. videoArgs,
-            outputPath
+            "-hide_banner", "-loglevel", "error", "-nostats", "-y",
+            .. AiVideoTimeline.Offset(probe, settings.PlaybackDivisor),
+            "-f", "rawvideo", "-pix_fmt", "rgb24", "-video_size", $"{width}x{height}",
+            "-framerate", targetFpsText, "-i", "-",
+            "-i", sourceVideoPath, "-map", "0:v:0",
+            "-c:v", videoCodec, .. videoArgs,
+            .. AiVideoTimeline.Output(probe, settings.TargetMultiplier - 1)
         ];
+        RifeInterpolateVideoAction.AddAuxiliaryStreams(arguments, outputPath, hasAudio, settings, sampleRate, probe);
+        arguments.Add(outputPath);
+        return arguments;
     }
 
     private static async Task<bool> TryReadFrameAsync(Stream stream, Memory<byte> destination, CancellationToken cancellationToken)

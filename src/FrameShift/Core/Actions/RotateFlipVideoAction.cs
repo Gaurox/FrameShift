@@ -150,6 +150,8 @@ public sealed class RotateFlipVideoAction : IFrameShiftAction
         args.Add("-dn");
 
         var filter = settings.BuildFilterString();
+        if (plan.VideoCodec is "libx264" or "h264_nvenc")
+            filter = filter is null ? ConversionActionHelper.EvenDimensionPad : filter + "," + ConversionActionHelper.EvenDimensionPad;
         if (filter is not null)
         {
             args.Add("-vf");

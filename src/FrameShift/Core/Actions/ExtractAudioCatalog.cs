@@ -83,6 +83,8 @@ public static class ExtractAudioCatalog
         };
     }
 
+    internal static string GetWaveCodec(string? codec) => codec is not null && IsWaveCopyCodec(codec) ? codec : "pcm_s16le";
+
     private static bool IsWaveCopyCodec(string codec)
     {
         return codec is "pcm_s16le" or "pcm_s24le" or "pcm_s32le" or "pcm_f32le" or "pcm_f64le" or "pcm_u8" or "pcm_alaw" or "pcm_mulaw";

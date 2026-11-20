@@ -82,7 +82,9 @@ public sealed class ConvertVideoAction : IFrameShiftAction
         var plan = VideoConversionPlanner.BuildPlan(target, profile, probe, nvencAvailable);
         var cpuFallbackPlan = plan.ModeLabel.Equals("GPU", StringComparison.OrdinalIgnoreCase)
             ? VideoConversionPlanner.BuildPlan(target, profile, probe, false)
-            : null;
+            : plan.ProfileId == "remux"
+                ? VideoConversionPlanner.BuildPlan(target, VideoConversionCatalog.GetProfileById("universal"), probe, false)
+                : null;
         using var output = OutputOperation.ForFile(OutputPathHelper.GetOutputPath(request.InputPath, $"_convert_{target.Id}", $".{target.Id}"));
         var outputPath = output.WorkingPath;
         var pipelineDescription = BuildPipelineDescription(plan, probe, cpuFallbackPlan is not null);
@@ -107,7 +109,7 @@ public sealed class ConvertVideoAction : IFrameShiftAction
                 plan,
                 probe,
                 probe.HasAudio,
-                useHardwareDecode: cpuFallbackPlan is not null);
+                useHardwareDecode: plan.ModeLabel == "GPU");
             var result = await _ffmpegRunner.RunAsync(
                 ffmpegPath,
                 arguments,
@@ -123,10 +125,10 @@ public sealed class ConvertVideoAction : IFrameShiftAction
             if (!result.Canceled && result.ExitCode != 0 && cpuFallbackPlan is not null)
             {
                 ConversionActionHelper.DeleteIfExists(outputPath);
-                request.Logger.Log("GPU conversion failed. Retrying with CPU fallback.");
+                request.Logger.Log($"{plan.ModeLabel} conversion failed. Retrying with CPU encoding.");
                 var fallbackPipelineDescription = BuildPipelineDescription(cpuFallbackPlan, probe, false);
                 request.Logger.Log($"Video pipeline: {fallbackPipelineDescription}");
-                request.ProgressReporter?.ReportState("processing", L.Format("ConvertVideoAction_GPU_unavailable_Retrying_on_CPU_0_f18fb287",fallbackPipelineDescription));
+                request.ProgressReporter?.ReportState("processing", VideoConversionPlanner.GetPreparingText(cpuFallbackPlan.ProfileId, cpuFallbackPlan.TargetId));
 
                 var fallbackArguments = BuildArguments(
                     request.InputPath,
@@ -188,6 +190,9 @@ public sealed class ConvertVideoAction : IFrameShiftAction
         bool hasAudio,
         bool useHardwareDecode)
     {
+        var needsPadding = (probe.VideoWidth % 2 != 0 || probe.VideoHeight % 2 != 0) &&
+            plan.VideoCodec is "libx264" or "h264_nvenc" or "libx265" or "hevc_nvenc";
+        useHardwareDecode &= !needsPadding;
         var cuvidDecoder = useHardwareDecode ? GetCuvidDecoder(probe.VideoCodec) : null;
         var useCudaPipeline = useHardwareDecode &&
             !string.IsNullOrWhiteSpace(cuvidDecoder) &&
@@ -218,6 +223,9 @@ public sealed class ConvertVideoAction : IFrameShiftAction
         {
             args.AddRange(["-vf", "scale_cuda=format=yuv420p"]);
         }
+
+        if (needsPadding)
+            args.AddRange(["-vf", ConversionActionHelper.EvenDimensionPad]);
 
         args.Add("-c:v");
         args.Add(plan.VideoCodec);

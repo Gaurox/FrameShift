@@ -82,6 +82,7 @@ public sealed class ResizeImageAction : IFrameShiftAction
 
         try
         {
+            SafeImageReader.RequireStillImage(request.InputPath);
             var arguments = BuildArguments(request.InputPath, outputPath, sourceExtension, resize);
             var result = await _ffmpegRunner.RunAsync(
                 ffmpegPath,
@@ -139,7 +140,7 @@ public sealed class ResizeImageAction : IFrameShiftAction
             "-progress", "pipe:1",
             "-nostats",
             "-y",
-            "-i", inputPath,
+            "-f", "image2", "-pattern_type", "none", "-i", inputPath,
             "-map", "0:v:0?",
             "-sn",
             "-dn",

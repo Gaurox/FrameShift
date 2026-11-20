@@ -8,6 +8,26 @@ namespace FrameShift.Tests;
 
 public sealed class MediaTimelineRegressionTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DenoisingRemuxPreservesTheOtherAudioTrack(bool stereo)
+    {
+        using var fixture = new VideoLoopExportFixture();
+        var source = Path.Combine(fixture.Root, "deux langues.mkv");
+        var clean = Path.Combine(fixture.Root, "nettoyé.wav");
+        var output = Path.Combine(fixture.Root, "résultat.mkv");
+        await fixture.RunAsync(["-f", "lavfi", "-i", "color=s=64x64:d=1",
+            "-f", "lavfi", "-i", "sine=d=1", "-map", "0:v", "-map", "1:a", "-map", "1:a",
+            "-c:v", "libx264", "-c:a", "flac", source]);
+        await fixture.RunAsync(["-i", source, "-map", "0:a:0", "-ar", "48000", clean]);
+        await fixture.RunAsync(FrameShift.Core.AI.RemoveNoise.RemoveNoiseVideoAction.BuildRemuxArgs(
+            source, clean, stereo ? clean : null, output, "aac", 0.25));
+        var audio = (await fixture.ReadProbeAsync(output)).Streams.Where(s => s.CodecType == "audio").ToArray();
+        Assert.Equal(new[] { "aac", "flac" }, audio.Select(s => s.CodecName));
+        Assert.InRange(audio[0].StartSeconds!.Value, 0.22, 0.26);
+    }
+
     [Fact]
     public void FastNvencPreference_IsLimitedToDemandingSdrH264Sources()
     {
@@ -402,6 +422,54 @@ public sealed class MediaTimelineRegressionTests
         var silent = await Execute(remove, withVideo, new Dictionary<string, string>(), deadline.Token);
         Assert.Contains((await fixture.ReadProbeAsync(silent)).Streams, stream => stream.CodecName == "mjpeg");
         Assert.Empty(Directory.GetDirectories(fixture.Root, ".frameshift-*"));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task InterpolationPublishesAllFramesOfShortClips(int frames)
+    {
+        using var fixture = new VideoLoopExportFixture();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var source = Path.Combine(fixture.Root, "short.mp4");
+        await fixture.RunAsync(["-f", "lavfi", "-i", "testsrc2=s=96x64:r=25", "-frames:v", frames.ToString(),
+            "-c:v", "libx264", source]);
+        var output = await Execute(new InterpolateVideoAction(fixture.Runner, fixture.Prober, fixture.Tools),
+            source, new InterpolateVideoSettings(50).ToOptions(), deadline.Token);
+        var count = await fixture.Prober.RunProbeAsync(fixture.Tools.ResolveFfprobePath(),
+            ["-v", "error", "-select_streams", "V:0", "-count_frames", "-show_entries", "stream=nb_read_frames",
+             "-of", "default=nw=1:nk=1", output], deadline.Token);
+        Assert.True(count.Success, count.StandardError);
+        Assert.Equal((frames * 2).ToString(), count.Output.Trim());
+    }
+
+    [Fact]
+    public async Task InterpolationAndMkvConversionKeepBothAudioTracksAndTimedText()
+    {
+        using var fixture = new VideoLoopExportFixture();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var source = Path.Combine(fixture.Root, "tracks.mp4");
+        var captions = Path.Combine(fixture.Root, "captions.srt");
+        await File.WriteAllTextAsync(captions, "1\n00:00:00,200 --> 00:00:00,800\nHello\n");
+        await fixture.RunAsync(["-f", "lavfi", "-i", "testsrc2=s=96x64:r=25:d=1",
+            "-f", "lavfi", "-i", "sine=d=1", "-i", captions, "-map", "0:v", "-map", "1:a", "-map", "1:a",
+            "-map", "2:s", "-c:v", "libx264", "-c:a", "aac", "-c:s", "mov_text", source]);
+        var interpolation = new InterpolateVideoAction(fixture.Runner, fixture.Prober, fixture.Tools);
+        var output = await Execute(interpolation, source, new InterpolateVideoSettings(50).ToOptions(), deadline.Token);
+        var probe = await fixture.ReadProbeAsync(output);
+        Assert.Equal(2, probe.AudioCodecs.Count);
+        Assert.Equal("mov_text", Assert.Single(probe.SubtitleCodecs));
+
+        var conversion = new ConvertVideoAction(fixture.Runner, fixture.Prober, fixture.Tools);
+        foreach (var profile in new[] { "remux", "universal" })
+        {
+            output = await Execute(conversion, source, new Dictionary<string, string>
+                { [ActionOptionKeys.Target] = "mkv", [ActionOptionKeys.Profile] = profile }, deadline.Token);
+            probe = await fixture.ReadProbeAsync(output);
+            Assert.Equal(2, probe.AudioCodecs.Count);
+            Assert.Equal("subrip", Assert.Single(probe.SubtitleCodecs));
+        }
     }
 
     private static double ReadPacketTime(JsonElement packet, string property) =>

@@ -14,6 +14,8 @@ namespace FrameShift.Core.Actions;
 
 public static class ConversionActionHelper
 {
+    internal const string EvenDimensionPad = "pad=ceil(iw/2)*2:ceil(ih/2)*2";
+
     internal static Task<FfmpegRunResult> RunWithVideoCpuFallbackAsync(VideoConversionPlan plan,
         Func<VideoConversionPlan> buildCpuPlan, Func<VideoConversionPlan, Task<FfmpegRunResult>> run,
         OutputOperation output, ActionRequest request)

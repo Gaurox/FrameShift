@@ -23,6 +23,7 @@ public sealed record MediaProbeResult(
     internal IReadOnlyList<MediaChapter> Chapters { get; init; } = [];
 
     public double FormatStartSeconds { get; init; }
+    internal double? VideoDurationSeconds { get; init; }
     public double VideoStartSeconds { get; init; }
     public double VideoSampleAspectRatio { get; init; } = 1;
 

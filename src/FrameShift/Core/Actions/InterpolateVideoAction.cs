@@ -77,6 +77,7 @@ public sealed class InterpolateVideoAction : IFrameShiftAction
         }
 
         var durationSeconds = probe.Duration.Value.TotalSeconds;
+        var videoDurationSeconds = probe.VideoDurationSeconds ?? durationSeconds;
         using var output = OutputOperation.ForFile(OutputPathHelper.GetOutputPath(request.InputPath, settings.OutputSuffix, sourceExtension));
         var outputPath = output.WorkingPath;
         var nvencAvailable = await _ffmpegRunner.IsEncoderAvailableAsync(ffmpegPath, "h264_nvenc", cancellationToken).ConfigureAwait(false);
@@ -93,7 +94,7 @@ public sealed class InterpolateVideoAction : IFrameShiftAction
 
         try
         {
-            var arguments = InterpolateVideoPlanner.BuildArguments(request.InputPath, outputPath, settings, plan);
+            var arguments = InterpolateVideoPlanner.BuildArguments(request.InputPath, outputPath, settings, plan, videoDurationSeconds);
             var result = await _ffmpegRunner.RunAsync(
                 ffmpegPath,
                 arguments,
@@ -114,7 +115,7 @@ public sealed class InterpolateVideoAction : IFrameShiftAction
                 request.Logger.Log($"Interpolation pipeline: {fallbackPipelineDescription}");
                 request.ProgressReporter?.ReportState("processing", L.Format("InterpolateVideoAction_GPU_unavailable_Retrying_on_CPU_0_f18fb287",fallbackPipelineDescription));
 
-                var fallbackArguments = InterpolateVideoPlanner.BuildArguments(request.InputPath, outputPath, settings, cpuFallbackPlan);
+                var fallbackArguments = InterpolateVideoPlanner.BuildArguments(request.InputPath, outputPath, settings, cpuFallbackPlan, videoDurationSeconds);
                 result = await _ffmpegRunner.RunAsync(
                     ffmpegPath,
                     fallbackArguments,
@@ -141,6 +142,13 @@ public sealed class InterpolateVideoAction : IFrameShiftAction
                 var failureMessage = ConversionActionHelper.GetFriendlyFfmpegError(result.StandardError, L.Get("InterpolateVideoAction_FFmpeg_failed_during_interpolation_e8786555"));
                 request.ProgressReporter?.ReportState("failed", failureMessage);
                 return new ActionExecutionResult(false, failureMessage, null, false);
+            }
+
+            if (!await _ffprobeRunner.HasDecodableVideoFrameAsync(ffprobePath, outputPath, cancellationToken).ConfigureAwait(false))
+            {
+                var message = MediaActionMessages.MissingVideoTrack();
+                request.ProgressReporter?.ReportState("failed", message);
+                return new ActionExecutionResult(false, message);
             }
 
             return ConversionActionHelper.CompleteOutput(output, request, Descriptor.DisplayName, cancellationToken);
