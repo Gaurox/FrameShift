@@ -253,9 +253,7 @@ public sealed class CompressImageAction : IFrameShiftAction
                 CompressImageSettings.ProfileSmall => ["-c:v", "libwebp", "-quality", "68", "-compression_level", "6"],
                 _ => ["-c:v", "libwebp", "-quality", "82", "-compression_level", "6"]
             },
-            "png" => profileId == CompressImageSettings.ProfileSmall
-                ? ["-c:v", "png", "-compression_level", "9", "-vf", "scale=iw:ih:flags=lanczos,format=rgb24"]
-                : ["-c:v", "png", "-compression_level", "9"],
+            "png" => ["-c:v", "png", "-compression_level", "9"],
             _ => throw new NotSupportedException(L.Format("CompressImageAction_Unsupported_image_format_0_for_compr_baded569",outputFormat))
         };
     }

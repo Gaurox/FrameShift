@@ -10,6 +10,15 @@ namespace FrameShift.Tests;
 public sealed class JoinVideosPlannerTests
 {
     [Fact]
+    public void SwappedAudioAndVideoOrderRequiresNormalization()
+    {
+        var first = CreateProbe();
+        var second = first with { VideoStreamIndex = 1 };
+        Assert.Equal(JoinVideosPipeline.Normalize, JoinVideosPlanner.BuildPlan([first, second], JoinVideosMode.Auto).Pipeline);
+        Assert.False(JoinVideosPlanner.BuildPlan([first, second], JoinVideosMode.Copy).IsSupported);
+    }
+
+    [Fact]
     public void BuildPlan_CompatibleSdrClips_UsesDirectCopy()
     {
         var plan = JoinVideosPlanner.BuildPlan([CreateProbe(), CreateProbe()], JoinVideosMode.Auto);

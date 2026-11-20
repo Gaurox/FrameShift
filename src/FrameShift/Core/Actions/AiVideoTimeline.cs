@@ -11,11 +11,11 @@ internal static class AiVideoTimeline
     {
         if (probe?.VideoFrameRate is not double rate) return [];
         var filter = $"fps={Number(rate)}";
-        if (probe.VideoColorTransfer is "smpte2084" or "arib-std-b67")
+        if (probe.VideoColorPrimaries == "bt2020" || probe.VideoColorTransfer is "smpte2084" or "arib-std-b67")
         {
             var color = VideoLoopColorPolicy.Evaluate(probe);
             color.RequireSupported();
-            filter = color.Filter + "," + filter;
+            filter = color.ConvertsToSdr ? color.Filter + "," + filter : filter;
         }
         return ["-vf", filter];
     }
@@ -31,11 +31,11 @@ internal static class AiVideoTimeline
     {
         if (probe is null) return [];
         var sar = probe.RequiresDisplayDimensionSwap ? 1 / probe.VideoSampleAspectRatio : probe.VideoSampleAspectRatio;
-        var filter = $"setsar={Number(sar)}:max=10000";
+        var filter = ConversionActionHelper.EvenDimensionPad + $",setsar={Number(sar)}:max=10000";
         if (tail > 0) filter += $",tpad=stop={tail}:stop_mode=clone";
-        var bt709 = probe.VideoColorTransfer is "smpte2084" or "arib-std-b67" ||
+        var bt709 = probe.VideoColorPrimaries == "bt2020" || probe.VideoColorTransfer is "smpte2084" or "arib-std-b67" ||
             probe.VideoColorTransfer == "bt709" && probe.VideoColorPrimaries is null or "bt709";
-        if (bt709) filter += ",scale=out_color_matrix=bt709:out_range=tv";
+        if (bt709) filter += ",scale=out_color_matrix=bt709:out_range=tv,setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709";
         var args = new List<string> { "-vf", filter, "-fps_mode", "passthrough" };
         if (bt709)
             args.AddRange(["-colorspace", "bt709", "-color_trc", "bt709", "-color_primaries", "bt709"]);

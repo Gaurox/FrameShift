@@ -73,16 +73,9 @@ public sealed class CutVideoAction : IFrameShiftAction
             return new ActionExecutionResult(false, MediaActionMessages.VideoFrameRateUnavailable());
         }
 
-        var totalFrames = probe.EstimatedVideoFrameCount is long frameCount && frameCount > 0
-            ? (int)Math.Min(int.MaxValue, frameCount)
-            : CutVideoMath.EstimateFrameCount(probe.Duration, fps.Value);
-
-        if (totalFrames <= 0)
-        {
-            return new ActionExecutionResult(false, MediaActionMessages.VideoFrameCountUnavailable());
-        }
-
-        if (!CutVideoSettings.TryFromOptions(request.Options, fps.Value, totalFrames, out var settings, out var settingsError) || settings is null)
+        // A container can lack an exact count. Keep the requested ordinals until
+        // the decoded timing pass has validated the complete range.
+        if (!CutVideoSettings.TryFromOptions(request.Options, fps.Value, int.MaxValue, out var settings, out var settingsError) || settings is null)
         {
             return new ActionExecutionResult(false, settingsError ?? MediaActionMessages.CutVideoSettingsMissing());
         }
@@ -135,7 +128,7 @@ public sealed class CutVideoAction : IFrameShiftAction
         try
         {
             var trimSubtitles = sourceExtension != ".avi" && probe.HasSubtitles;
-            if (bounds is null && (probe.HasAudio || trimSubtitles || probe.Chapters.Count != 0))
+            if (bounds is null)
             {
                 var (timingResult, selectionBounds) = await ReadCutBoundsAsync(ffmpegPath, request, settings, useCuda, cancellationToken).ConfigureAwait(false);
                 if (timingResult.Canceled)
@@ -150,7 +143,7 @@ public sealed class CutVideoAction : IFrameShiftAction
                 ? await VideoChapterMetadata.WriteAsync(output.WorkspacePath, probe.Chapters, measured.Start, measured.End,
                     1, cancellationToken).ConfigureAwait(false)
                 : null;
-            var encodingPlan = await GetEncodingPlanAsync(sourceExtension, cancellationToken).ConfigureAwait(false);
+            var encodingPlan = await GetEncodingPlanAsync(sourceExtension, probe, cancellationToken).ConfigureAwait(false);
             // Keep subtitle packets available from the beginning, including cues already active at the cut.
             double? seek = !trimSubtitles && bounds is { CanSeek: true } known && known.Start - probe.FormatStartSeconds > 5
                 ? known.Start - 2 : null;
@@ -162,7 +155,7 @@ public sealed class CutVideoAction : IFrameShiftAction
                 settings,
                 encodingPlan.Primary,
                 bounds,
-                probe.HasAudio,
+                probe,
                 trimSubtitles,
                 chaptersPath,
                 seek,
@@ -193,7 +186,7 @@ public sealed class CutVideoAction : IFrameShiftAction
                     settings,
                     encodingPlan.Fallback,
                     bounds,
-                    probe.HasAudio,
+                    probe,
                     trimSubtitles,
                     chaptersPath,
                     seek,
@@ -315,6 +308,10 @@ public sealed class CutVideoAction : IFrameShiftAction
         {
             throw new InvalidOperationException(L.Get("Loop_NoSelectionFrame"));
         }
+        if (seen < frameCount)
+        {
+            throw new InvalidOperationException(L.Get("Loop_FrameBoundsInvalid"));
+        }
 
         var lastDuration = last.DurationSeconds > 0 ? last.DurationSeconds : 1 / settings.Fps;
         var end = next is { } following && following.Seconds > last.Seconds ? following.Seconds : last.Seconds + lastDuration;
@@ -336,7 +333,7 @@ public sealed class CutVideoAction : IFrameShiftAction
         CutVideoSettings settings,
         EncodingPlan plan,
         CutBounds? bounds,
-        bool hasAudio,
+        MediaProbeResult probe,
         bool trimSubtitles,
         string? chaptersPath,
         double? seek,
@@ -366,7 +363,7 @@ public sealed class CutVideoAction : IFrameShiftAction
                 if (count++ == 0) first = stamp;
                 last = stamp;
             }, retainTimings: false);
-            var arguments = BuildArguments(inputPath, output.WorkingPath, settings, plan, bounds, hasAudio, trimSubtitles,
+            var arguments = BuildArguments(inputPath, output.WorkingPath, settings, plan, bounds, probe, trimSubtitles,
                 chaptersPath, seekAt, cuda);
             var result = await _ffmpegRunner.RunAsync(
                 ffmpegPath, arguments,
@@ -401,7 +398,7 @@ public sealed class CutVideoAction : IFrameShiftAction
         CutVideoSettings settings,
         EncodingPlan plan,
         CutBounds? bounds,
-        bool hasAudio,
+        MediaProbeResult probe,
         bool trimSubtitles,
         string? chaptersPath,
         double? seek,
@@ -434,6 +431,8 @@ public sealed class CutVideoAction : IFrameShiftAction
         if (chaptersPath is not null)
             args.AddRange(["-f", "ffmetadata", "-i", chaptersPath]);
 
+        if (probe.IsVideoInterlaced) videoFilter += "," + ConversionActionHelper.Deinterlace;
+        if (plan.VideoCodec is "libx264" or "h264_nvenc") videoFilter += "," + ConversionActionHelper.EvenDimensionPad;
         args.AddRange(["-map", "0:V:0", "-map", "0:a?", "-vf", videoFilter, "-c:v", plan.VideoCodec,
             "-map_chapters", chaptersPath is null ? "-1" : "1"]);
         if (trimSubtitles)
@@ -450,9 +449,13 @@ public sealed class CutVideoAction : IFrameShiftAction
 
         if (bounds is { } measured)
         {
+            if (Path.GetExtension(outputPath).ToLowerInvariant() is ".mp4" or ".mov" or ".m4v")
+                args.AddRange(["-bf", "0", "-video_track_timescale", "1000000",
+                    "-bsf:v", ConversionActionHelper.LastVideoPacketDuration(measured.End - measured.Start)]);
+
             var start = VideoLoopFrameReader.Number(measured.Start);
             var end = VideoLoopFrameReader.Number(measured.End);
-            if (hasAudio)
+            if (probe.HasAudio)
             {
                 var duration = VideoLoopFrameReader.Number(measured.End - measured.Start);
                 var audioFilter = $"atrim=start={start}:end={end},asetpts=PTS-({start})/TB," +
@@ -473,7 +476,7 @@ public sealed class CutVideoAction : IFrameShiftAction
                 args.AddRange(["-c:s", "copy", "-bsf:s", filter]);
             }
         }
-        if (!hasAudio)
+        if (!probe.HasAudio)
         {
             args.Add("-an");
         }
@@ -482,8 +485,11 @@ public sealed class CutVideoAction : IFrameShiftAction
         return args;
     }
 
-    private async Task<EncodingPlanBundle> GetEncodingPlanAsync(string extension, CancellationToken cancellationToken)
+    private async Task<EncodingPlanBundle> GetEncodingPlanAsync(string extension, MediaProbeResult probe, CancellationToken cancellationToken)
     {
+        if (extension == ".mov" && probe.HasVideoAlpha)
+            return new(new EncodingPlan("CPU", "prores_ks", ConversionActionHelper.ProResAlphaArguments, "aac", ["-b:a", "320k"]), null);
+
         return extension.ToLowerInvariant() switch
         {
             ".mp4" => await GetNvencPlanAsync(

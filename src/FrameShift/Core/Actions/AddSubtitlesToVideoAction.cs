@@ -97,7 +97,11 @@ public sealed class AddSubtitlesToVideoAction : IFrameShiftAction
 
         try
         {
-            var arguments = BuildArguments(request.InputPath, settings.SubtitleFilePath, outputPath, plan, probe);
+            var subtitlePath = Path.Combine(output.WorkspacePath, "track.srt");
+            var text = await AddSubtitlesToVideoSubtitleSourceLoader.ReadTextWithWindowsFallbackAsync(
+                settings.SubtitleFilePath, cancellationToken).ConfigureAwait(false);
+            await File.WriteAllTextAsync(subtitlePath, text, cancellationToken).ConfigureAwait(false);
+            var arguments = BuildArguments(request.InputPath, subtitlePath, outputPath, plan, probe);
             var result = await _ffmpegRunner.RunAsync(
                 ffmpegPath,
                 arguments,
@@ -110,16 +114,17 @@ public sealed class AddSubtitlesToVideoAction : IFrameShiftAction
                 plan.PipelineDescription,
                 cancellationToken).ConfigureAwait(false);
 
+            if (!result.ProcessTerminationConfirmed)
+                output.RetainForUnconfirmedProcess();
+
             if (result.Canceled)
             {
-                ConversionActionHelper.DeleteIfExists(outputPath);
                 request.ProgressReporter?.ReportState("canceled", L.Get("AddSubtitlesToVideoAction_Canceled_437433cc"));
                 return new ActionExecutionResult(false, MediaActionMessages.OperationCanceled(Descriptor.DisplayName), null, true, result.CancellationScope);
             }
 
-            if (result.ExitCode != 0 || !File.Exists(outputPath))
+            if (!result.ProcessTerminationConfirmed || result.ExitCode != 0 || !File.Exists(outputPath))
             {
-                ConversionActionHelper.DeleteIfExists(outputPath);
                 var failureMessage = ConversionActionHelper.GetFriendlyFfmpegError(
                     result.StandardError,
                     MediaActionMessages.AddSubtitlesToVideoFailed());
@@ -131,13 +136,11 @@ public sealed class AddSubtitlesToVideoAction : IFrameShiftAction
         }
         catch (OperationCanceledException)
         {
-            ConversionActionHelper.DeleteIfExists(outputPath);
             request.ProgressReporter?.ReportState("canceled", L.Get("AddSubtitlesToVideoAction_Canceled_437433cc"));
             return new ActionExecutionResult(false, MediaActionMessages.OperationCanceled(Descriptor.DisplayName), null, true, CancellationScope.All);
         }
         catch (Exception ex)
         {
-            ConversionActionHelper.DeleteIfExists(outputPath);
             var failureMessage = ConversionActionHelper.GetFriendlyExceptionMessage(ex, MediaActionMessages.Failed(Descriptor.DisplayName));
             request.ProgressReporter?.ReportState("failed", failureMessage);
             return new ActionExecutionResult(false, failureMessage);

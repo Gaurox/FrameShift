@@ -49,7 +49,7 @@ internal sealed class RifeRawVideoPipeline
         string videoCodec,
         IReadOnlyList<string> videoArgs,
         IProgress<(int Processed, int Total)>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, string? chaptersPath = null)
     {
         if (settings.TargetMultiplier != 2)
         {
@@ -73,7 +73,7 @@ internal sealed class RifeRawVideoPipeline
             ? (int)Math.Min(int.MaxValue, probe.EstimatedVideoFrameCount!.Value - 1)
             : Math.Max(1, (int)Math.Round(probe.Duration!.Value.TotalSeconds * probe.VideoFrameRate!.Value) - 1);
         var targetFps = settings.GetOutputFrameRate(probe.VideoFrameRate.Value);
-        var targetFpsText = targetFps.ToString("0.###", CultureInfo.InvariantCulture);
+        var targetFpsText = targetFps.ToString("0.#########", CultureInfo.InvariantCulture);
         var metrics = new RifePerformanceMetrics
         {
             TempFrameFormat = "rawvideo-memory",
@@ -83,7 +83,7 @@ internal sealed class RifeRawVideoPipeline
         };
 
         var decodeArguments = BuildDecodeArguments(sourceVideoPath, probe);
-        var encodeArguments = BuildEncodeArguments(sourceVideoPath, outputPath, targetFpsText, width, height, hasAudio, settings, sampleRate, videoCodec, videoArgs, probe);
+        var encodeArguments = BuildEncodeArguments(sourceVideoPath, outputPath, targetFpsText, width, height, hasAudio, settings, sampleRate, videoCodec, videoArgs, probe, chaptersPath);
 
         var totalStopwatch = Stopwatch.StartNew();
 
@@ -307,7 +307,7 @@ internal sealed class RifeRawVideoPipeline
         RifeInterpolateVideoSettings settings,
         int sampleRate,
         string videoCodec,
-        IReadOnlyList<string> videoArgs, MediaProbeResult? probe = null)
+        IReadOnlyList<string> videoArgs, MediaProbeResult? probe = null, string? chaptersPath = null)
     {
         List<string> arguments =
         [
@@ -315,7 +315,9 @@ internal sealed class RifeRawVideoPipeline
             .. AiVideoTimeline.Offset(probe, settings.PlaybackDivisor),
             "-f", "rawvideo", "-pix_fmt", "rgb24", "-video_size", $"{width}x{height}",
             "-framerate", targetFpsText, "-i", "-",
-            "-i", sourceVideoPath, "-map", "0:v:0",
+            "-i", sourceVideoPath,
+            .. (chaptersPath is null ? Array.Empty<string>() : new[] { "-f", "ffmetadata", "-i", chaptersPath, "-map_chapters", "2" }),
+            "-map", "0:v:0",
             "-c:v", videoCodec, .. videoArgs,
             .. AiVideoTimeline.Output(probe, settings.TargetMultiplier - 1)
         ];
@@ -364,7 +366,7 @@ internal sealed class RifeRawVideoPipeline
         builder.AppendLine($"Provider: {metrics.Provider}");
         builder.AppendLine($"Mode: {modeLabel}");
         builder.AppendLine($"Resolution: {width}x{height}");
-        builder.AppendLine($"Target FPS: {targetFps.ToString("0.###", CultureInfo.InvariantCulture)}");
+        builder.AppendLine($"Target FPS: {targetFps.ToString("0.#########", CultureInfo.InvariantCulture)}");
         builder.AppendLine($"Source frames: {sourceFrameCount}");
         builder.AppendLine($"Output frames: {outputFrameCount}");
         builder.AppendLine($"Audio expected: {audioExpected}");

@@ -14,6 +14,12 @@ namespace FrameShift.Core.Actions;
 
 public static class ConversionActionHelper
 {
+    internal const string Deinterlace = "bwdif=mode=send_field:parity=auto:deint=interlaced";
+    internal static IReadOnlyList<string> ProResAlphaArguments { get; } = ["-profile:v", "4", "-pix_fmt", "yuva444p10le"];
+
+    internal static string LastVideoPacketDuration(double seconds) =>
+        FormattableString.Invariant($"setts=duration='if(eq(NEXT_PTS,NOPTS),max(1,round({seconds:0.#########}/TB-PTS)),DURATION)'");
+
     internal const string EvenDimensionPad = "pad=ceil(iw/2)*2:ceil(ih/2)*2";
 
     internal static Task<FfmpegRunResult> RunWithVideoCpuFallbackAsync(VideoConversionPlan plan,

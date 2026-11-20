@@ -43,6 +43,8 @@ public static class VideoConversionPlanner
 
         var streamPlan = BuildStreamPlan(targetId, probe);
         var encodingPlan = BuildEncodingPlan(targetId, profileId, nvencAvailable);
+        if (targetId == "mov" && profileId == "universal" && probe.HasVideoAlpha)
+            encodingPlan = encodingPlan with { ModeLabel = "CPU", VideoCodec = "prores_ks", VideoArgs = ConversionActionHelper.ProResAlphaArguments };
 
         return new VideoConversionPlan(
             targetId,
@@ -105,7 +107,7 @@ public static class VideoConversionPlanner
         var warningList = new List<string>();
         var mapArgs = new List<string>
         {
-            "-map", "0:v:0?",
+            "-map", "0:V:0?",
             "-map", "0:a?"
         };
 
@@ -309,7 +311,7 @@ public static class VideoConversionPlanner
     {
         var mapArgs = new List<string>
         {
-            "-map", "0:v:0?",
+            "-map", "0:V:0?",
             "-map", "0:a?"
         };
         var subtitleArgs = new List<string>();

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using FrameShift.Core.FFmpeg;
@@ -103,13 +104,24 @@ public sealed class CompressAudioAction : IFrameShiftAction
                 return ConversionActionHelper.CompleteOutput(output, request, Descriptor.DisplayName, cancellationToken);
             }
 
+            // M4A supports multiple independent tracks. Keep the existing single-track
+            // strategy for formats such as MP3 and WAV that cannot mux them.
+            var audioTracks = probe.Streams.Where(s => s.CodecType == "audio" && s.Index >= 0).ToArray();
+            var trackCount = sourceExtension == ".m4a" ? Math.Max(1, audioTracks.Length) : 1;
             var budget = settings.TargetBytes;
             for (var attempt = 0; ; attempt++)
             {
-                var plan = budget.HasValue
-                    ? BuildTargetSizePlan(sourceExtension, budget.Value, durationSeconds, sampleRate, channels)
-                    : BuildPresetPlan(sourceExtension, settings.ProfileId, sampleRate, channels);
-                var arguments = BuildArguments(request.InputPath, outputPath, plan);
+                var plans = new AudioEncodingPlan[trackCount];
+                for (var index = 0; index < trackCount; index++)
+                {
+                    var track = index < audioTracks.Length ? audioTracks[index] : null;
+                    var rate = track?.SampleRate is > 0 ? track.SampleRate : sampleRate;
+                    var trackChannels = track?.Channels is > 0 ? track.Channels : channels;
+                    plans[index] = budget.HasValue
+                        ? BuildTargetSizePlan(sourceExtension, budget.Value / trackCount, durationSeconds, rate, trackChannels)
+                        : BuildPresetPlan(sourceExtension, settings.ProfileId, rate, trackChannels);
+                }
+                var arguments = BuildArguments(request.InputPath, outputPath, plans);
                 var result = await _ffmpegRunner.RunAsync(
                     ffmpegPath,
                     arguments,
@@ -179,6 +191,9 @@ public sealed class CompressAudioAction : IFrameShiftAction
             targetChannels = 1;
         }
 
+        if (extension is ".aac" or ".m4a")
+            targetRate = new[] { 7350, 8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000 }
+                .MinBy(rate => Math.Abs(rate - targetRate));
         var rateArg = targetRate.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var chArg = targetChannels.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
@@ -242,6 +257,9 @@ public sealed class CompressAudioAction : IFrameShiftAction
             _ => 512 * targetChannels
         };
         var bitrateArg = $"{Math.Min(totalKbps, codecMaxKbps)}k";
+        if (extension is ".aac" or ".m4a")
+            targetRate = new[] { 7350, 8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000 }
+                .MinBy(rate => Math.Abs(rate - targetRate));
         var rateArg = targetRate.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var chArg = targetChannels.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
@@ -257,7 +275,7 @@ public sealed class CompressAudioAction : IFrameShiftAction
         };
     }
 
-    private static IReadOnlyList<string> BuildArguments(string inputPath, string outputPath, AudioEncodingPlan plan)
+    private static IReadOnlyList<string> BuildArguments(string inputPath, string outputPath, IReadOnlyList<AudioEncodingPlan> plans)
     {
         var args = new List<string>
         {
@@ -270,12 +288,21 @@ public sealed class CompressAudioAction : IFrameShiftAction
             "-i", inputPath,
             "-vn",
             "-sn",
-            "-dn",
-            "-map", "0:a:0?",
-            "-c:a", plan.Codec
+            "-dn"
         };
 
-        args.AddRange(plan.Args);
+        for (var index = 0; index < plans.Count; index++)
+        {
+            var plan = plans[index];
+            var specifier = FormattableString.Invariant($":a:{index}");
+            args.AddRange(["-map", $"0{specifier}", $"-c{specifier}", plan.Codec]);
+            for (var option = 0; option < plan.Args.Count; option += 2)
+            {
+                var name = plan.Args[option];
+                args.Add(FormattableString.Invariant($"{name}{(name.EndsWith(":a", StringComparison.Ordinal) ? $":{index}" : specifier)}"));
+                args.Add(plan.Args[option + 1]);
+            }
+        }
         args.Add(outputPath);
         return args;
     }

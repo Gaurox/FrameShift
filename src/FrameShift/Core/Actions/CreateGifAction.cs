@@ -145,7 +145,7 @@ public sealed class CreateGifAction : IFrameShiftAction
     {
         var qualityProfile = GetQualityProfile(settings.QualityKey);
         var scaleFilter = GetScaleFilter(settings.ResolutionKey, qualityProfile.ScaleFlags);
-        var scaled = $"[0:v]fps={settings.Fps},{scaleFilter}";
+        var scaled = $"[0:V:0]fps={settings.Fps},{scaleFilter}";
         string filterComplex;
         if (generatePalette)
             filterComplex = $"{scaled},palettegen={qualityProfile.PaletteGen}[out]";

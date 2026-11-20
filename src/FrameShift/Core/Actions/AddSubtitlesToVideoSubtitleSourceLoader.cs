@@ -95,7 +95,7 @@ internal static class AddSubtitlesToVideoSubtitleSourceLoader
         };
     }
 
-    private static async Task<string> ReadTextWithWindowsFallbackAsync(string path, CancellationToken cancellationToken)
+    internal static async Task<string> ReadTextWithWindowsFallbackAsync(string path, CancellationToken cancellationToken)
     {
         var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
         if (bytes.Length == 0)
@@ -124,7 +124,7 @@ internal static class AddSubtitlesToVideoSubtitleSourceLoader
         }
         catch (DecoderFallbackException)
         {
-            return Encoding.Default.GetString(bytes);
+            return CodePagesEncodingProvider.Instance.GetEncoding(1252)!.GetString(bytes);
         }
     }
 
@@ -265,8 +265,12 @@ internal static class AddSubtitlesToVideoSubtitleSourceLoader
     private static bool TryParseSrtTimestamp(string value, out TimeSpan timeSpan)
     {
         timeSpan = TimeSpan.Zero;
-        var normalized = value.Trim().Replace(",", ".", StringComparison.Ordinal);
-        var parts = normalized.Split(':');
+        var normalized = value.Trim();
+        // SubRip optionally appends placement coordinates after the end timestamp.
+        var suffix = normalized.AsSpan().IndexOfAny(' ', '\t');
+        if (suffix >= 0)
+            normalized = normalized[..suffix];
+        var parts = normalized.Replace(",", ".", StringComparison.Ordinal).Split(':');
         if (parts.Length != 3)
         {
             return false;

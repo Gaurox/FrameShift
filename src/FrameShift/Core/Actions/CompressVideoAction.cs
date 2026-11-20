@@ -130,7 +130,7 @@ public sealed class CompressVideoAction : IFrameShiftAction
                 : plan;
             Task<FfmpegRunResult> RunAsync(VideoCompressionPlan attempt) => _ffmpegRunner.RunAsync(
                 ffmpegPath,
-                BuildArguments(request.InputPath, outputPath, attempt, probe.HasAudio),
+                BuildArguments(request.InputPath, outputPath, attempt, probe),
                 probe.Duration,
                 probe.EstimatedVideoFrameCount,
                 request.ProgressReporter,
@@ -179,7 +179,7 @@ public sealed class CompressVideoAction : IFrameShiftAction
         string inputPath,
         string outputPath,
         VideoCompressionPlan plan,
-        bool hasAudio)
+        MediaProbeResult probe)
     {
         var args = new List<string>
         {
@@ -194,11 +194,13 @@ public sealed class CompressVideoAction : IFrameShiftAction
         };
 
         args.AddRange(plan.MapArgs);
-        if (plan.VideoCodec is "libx264" or "h264_nvenc")
-            args.AddRange(["-vf", ConversionActionHelper.EvenDimensionPad]);
+        var filters = new List<string>();
+        if (probe.IsVideoInterlaced) filters.Add(ConversionActionHelper.Deinterlace);
+        if (plan.VideoCodec is "libx264" or "h264_nvenc") filters.Add(ConversionActionHelper.EvenDimensionPad);
+        if (filters.Count != 0) args.AddRange(["-vf", string.Join(',', filters)]);
         args.AddRange(plan.VideoArgs);
 
-        if (hasAudio && !string.IsNullOrWhiteSpace(plan.AudioCodec))
+        if (probe.HasAudio && !string.IsNullOrWhiteSpace(plan.AudioCodec))
         {
             args.Add("-c:a");
             args.Add(plan.AudioCodec!);

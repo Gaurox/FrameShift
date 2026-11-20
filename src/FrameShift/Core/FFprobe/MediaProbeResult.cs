@@ -24,8 +24,12 @@ public sealed record MediaProbeResult(
 
     public double FormatStartSeconds { get; init; }
     internal double? VideoDurationSeconds { get; init; }
+    internal bool HasExactVideoFrameCount { get; init; }
     public double VideoStartSeconds { get; init; }
     public double VideoSampleAspectRatio { get; init; } = 1;
+
+    internal MediaStreamInfo? DefaultAudioStream => Streams.FirstOrDefault(s => s.CodecType == "audio" && s.IsDefault)
+        ?? Streams.FirstOrDefault(s => s.CodecType == "audio");
 
     public int PrimaryAudioSampleRate { get; init; } = 0;
 
@@ -34,6 +38,11 @@ public sealed record MediaProbeResult(
     public int RotationDegrees { get; init; } = 0;
 
     public string? VideoPixelFormat { get; init; }
+    internal string? VideoFieldOrder { get; init; }
+    internal bool IsVideoInterlaced => VideoFieldOrder is "tt" or "bb" or "tb" or "bt";
+    internal bool HasVideoAlpha => VideoPixelFormat is { } format &&
+        (format.StartsWith("yuva", StringComparison.Ordinal) || format.StartsWith("gbrap", StringComparison.Ordinal) ||
+         format is "rgba" or "bgra" or "argb" or "abgr" or "rgba64le" or "rgba64be" or "ayuv64le" or "ayuv64be");
 
     public string? VideoColorSpace { get; init; }
 

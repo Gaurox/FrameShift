@@ -80,7 +80,7 @@ public sealed class RifeInterpolateVideoAction : IFrameShiftAction
         var ffmpegPath = _toolLocator.ResolveFfmpegPath();
         var ffprobePath = _toolLocator.ResolveFfprobePath();
 
-        var probeAttempt = await _ffprobeRunner.TryProbeMediaAsync(ffprobePath, request.InputPath, cancellationToken).ConfigureAwait(false);
+        var probeAttempt = await _ffprobeRunner.TryProbeMediaAsync(ffprobePath, request.InputPath, cancellationToken, includeChapters: true).ConfigureAwait(false);
         if (probeAttempt.Probe is null)
         {
             var probeError = probeAttempt.ErrorMessage ?? MediaActionMessages.ProbeFailed();
@@ -138,6 +138,10 @@ public sealed class RifeInterpolateVideoAction : IFrameShiftAction
             var nvencAvailable = await _ffmpegRunner.IsEncoderAvailableAsync(ffmpegPath, "h264_nvenc", cancellationToken).ConfigureAwait(false);
             var encodePlan = BuildEncodePlan(sourceExtension, nvencAvailable && probe.DisplayVideoWidth >= 160 && probe.DisplayVideoHeight >= 96);
 
+            var chaptersPath = settings.IsSlowMotion
+                ? await VideoChapterMetadata.WriteAsync(output.WorkspacePath, probe.Chapters, probe.FormatStartSeconds,
+                    probe.FormatStartSeconds + probe.Duration!.Value.TotalSeconds, 1d / settings.PlaybackDivisor, cancellationToken).ConfigureAwait(false)
+                : null;
             var pipelineMode = ResolvePipelineMode(requestedPipeline, settings.TargetMultiplier);
             if (pipelineMode == "rawvideo")
             {
@@ -170,7 +174,7 @@ public sealed class RifeInterpolateVideoAction : IFrameShiftAction
                         encodePlan.VideoCodec,
                         encodePlan.VideoArgs,
                         rawProgress,
-                        cancellationToken).ConfigureAwait(false);
+                        cancellationToken, chaptersPath).ConfigureAwait(false);
 
                     request.Logger.Log(rawResult.Report);
                     WritePerformanceReport(rawResult.Report, "RifeRawVideoPerformanceReport_latest.txt");
@@ -302,7 +306,7 @@ public sealed class RifeInterpolateVideoAction : IFrameShiftAction
             request.Logger.Log($"RIFE interpolation completed. provider={provider}, extractedFrameCount={extractedFrameCount}, outputFrameCount={encodedFrameCount}.");
 
             var targetFps = settings.GetOutputFrameRate(probe.VideoFrameRate.Value);
-            request.Logger.Log($"Output FPS: {targetFps.ToString("0.###", CultureInfo.InvariantCulture)}");
+            request.Logger.Log($"Output FPS: {targetFps.ToString("0.#########", CultureInfo.InvariantCulture)}");
             request.Logger.Log(settings.PreservesAudio
                 ? "Audio mode: copy original audio."
                 : "Audio mode: remove audio for slow motion output.");
@@ -321,7 +325,7 @@ public sealed class RifeInterpolateVideoAction : IFrameShiftAction
                 encodePlan,
                 probe.HasAudio,
                 settings,
-                probe.PrimaryAudioSampleRate > 0 ? probe.PrimaryAudioSampleRate : FallbackSampleRate, probe);
+                probe.PrimaryAudioSampleRate > 0 ? probe.PrimaryAudioSampleRate : FallbackSampleRate, probe, chaptersPath);
             var reconstructionStopwatch = Stopwatch.StartNew();
             var encodeResult = await _ffmpegRunner.RunAsync(
                 ffmpegPath,
@@ -350,7 +354,7 @@ public sealed class RifeInterpolateVideoAction : IFrameShiftAction
                     fallbackPlan,
                     probe.HasAudio,
                     settings,
-                    probe.PrimaryAudioSampleRate > 0 ? probe.PrimaryAudioSampleRate : FallbackSampleRate, probe);
+                    probe.PrimaryAudioSampleRate > 0 ? probe.PrimaryAudioSampleRate : FallbackSampleRate, probe, chaptersPath);
                 reconstructionStopwatch = Stopwatch.StartNew();
                 encodeResult = await _ffmpegRunner.RunAsync(
                     ffmpegPath,
@@ -463,16 +467,18 @@ public sealed class RifeInterpolateVideoAction : IFrameShiftAction
         RifeEncodePlan plan,
         bool hasAudio,
         RifeInterpolateVideoSettings settings,
-        int sampleRate, MediaProbeResult? probe = null)
+        int sampleRate, MediaProbeResult? probe = null, string? chaptersPath = null)
     {
         List<string> arguments =
         [
             "-hide_banner", "-loglevel", "error", "-nostats", "-y",
             .. AiVideoTimeline.Offset(probe, settings.PlaybackDivisor),
             "-stats_period", "0.25", "-progress", "pipe:1",
-            "-framerate", targetFps.ToString("0.###", CultureInfo.InvariantCulture),
+            "-framerate", targetFps.ToString("0.#########", CultureInfo.InvariantCulture),
             "-start_number", "1", "-i", Path.Combine(interpolatedFramesDirectory, TempFramePattern),
-            "-i", sourceVideoPath, "-map", "0:v:0",
+            "-i", sourceVideoPath,
+            .. (chaptersPath is null ? Array.Empty<string>() : new[] { "-f", "ffmetadata", "-i", chaptersPath, "-map_chapters", "2" }),
+            "-map", "0:v:0",
             "-c:v", plan.VideoCodec, .. plan.VideoArgs,
             .. AiVideoTimeline.Output(probe, settings.TargetMultiplier - 1)
         ];

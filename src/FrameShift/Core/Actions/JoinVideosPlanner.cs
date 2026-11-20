@@ -110,6 +110,7 @@ public static class JoinVideosPlanner
         {
             if (probe.Video is null ||
                 probe.VideoStreamCount != 1 ||
+                probe.VideoStreamIndex != first.VideoStreamIndex ||
                 probe.AudioStreamCount != first.AudioStreamCount ||
                 probe.OtherStreamCount != 0 ||
                 !Same(probe.FormatName, first.FormatName) ||
@@ -171,7 +172,8 @@ public static class JoinVideosPlanner
            Same(left.SampleAspectRatio, right.SampleAspectRatio) &&
            Same(left.StartTime, right.StartTime) &&
            Same(left.ExtraDataHash, right.ExtraDataHash) &&
-           left.RotationDegrees == right.RotationDegrees;
+           left.RotationDegrees == right.RotationDegrees &&
+           Same(left.DisplayMatrix, right.DisplayMatrix);
 
     private static bool SameAudio(JoinAudioStreamInfo? left, JoinAudioStreamInfo? right)
         => left is not null && right is not null &&

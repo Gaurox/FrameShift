@@ -152,6 +152,9 @@ public sealed class ConvertToIconAction : IFrameShiftAction
             ? $"scale={size}:{size}:force_original_aspect_ratio=increase,crop={size}:{size},setsar=1,format=rgba"
             : $"scale={size}:{size}:force_original_aspect_ratio=decrease,pad={size}:{size}:(ow-iw)/2:(oh-ih)/2:color={backgroundColor},setsar=1,format=rgba";
 
+        if (backgroundColor is "white" or "black")
+            filter += $",split[fg][bg];[bg]drawbox=color={backgroundColor}:t=fill:replace=1[opaque];[opaque][fg]overlay=format=rgb,format=rgba";
+
         return
         [
             "-hide_banner",

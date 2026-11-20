@@ -66,7 +66,7 @@ public sealed class CreateGifForm : Form
         _probe = probe;
         _ffmpegRunner = ffmpegRunner;
         _capturePreview = previewLoader ?? ((seconds, token) => PreviewFrameHelper.CaptureFrameAsync(
-            ffmpegPath, ffmpegRunner, inputPath, seconds, "Create GIF Preview", token));
+            ffmpegPath, ffmpegRunner, inputPath, seconds, "Create GIF Preview", token, useFirstVideoStream: true));
 
         if (_probe.Duration is null || _probe.Duration.Value.TotalSeconds <= 0)
         {

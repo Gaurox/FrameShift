@@ -38,7 +38,7 @@ public sealed class InterpolateVideoPlannerTests
             plan, 1.5);
 
         Assert.Contains("-vf", args);
-        Assert.Contains("tpad=stop_mode=clone:stop=2,minterpolate=fps=59.94,trim=duration=1.5", args);
+        Assert.Contains("tpad=stop_mode=clone:stop=2,minterpolate=fps=59.94,trim=duration=1.5,pad=ceil(iw/2)*2:ceil(ih/2)*2", args);
         Assert.Contains("0:a?", args);
         Assert.Contains("0:s?", args);
         Assert.Equal("-c:a", args[^3]);

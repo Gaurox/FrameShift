@@ -99,7 +99,7 @@ public sealed class ExtractFramesAction : IFrameShiftAction
         var outputDirectory = output.WorkingPath;
         var outputDirectoryCreated = false;
         var inputBaseName = Path.GetFileNameWithoutExtension(request.InputPath);
-        var outputPattern = Path.Combine(outputDirectory, $"{inputBaseName}_%06d.png");
+        var outputPattern = Path.Combine(outputDirectory, inputBaseName).Replace("%", "%%") + "_%06d.png";
 
         request.Logger.Log($"Running '{Descriptor.Id}' on '{Path.GetFileName(request.InputPath)}'...");
         request.Logger.Log($"Extract frames output directory: {outputDirectory}");
@@ -301,7 +301,7 @@ public sealed class ExtractFramesAction : IFrameShiftAction
         using var output = OutputOperation.ForDirectory(OutputPathHelper.GetOutputDirectoryPath(request.InputPath, "_keyframes"));
         var outputDirectory = output.WorkingPath;
         var outputDirectoryCreated = false;
-        var outputPattern = Path.Combine(outputDirectory, "keyframe_%06d.png");
+        var outputPattern = Path.Combine(outputDirectory.Replace("%", "%%"), "keyframe_%06d.png");
 
         request.Logger.Log($"Extract keyframes output directory: {outputDirectory}");
         request.ProgressReporter?.ReportState("processing", L.Get("ExtractFramesAction_Extracting_keyframes_67668a12"));
@@ -395,7 +395,7 @@ public sealed class ExtractFramesAction : IFrameShiftAction
             "-an",
             "-sn",
             "-dn",
-            "-frames:v", "1",
+            "-frames:v", "1", "-update", "1",
             "-c:v", "png",
             "-compression_level", "6",
             outputPath

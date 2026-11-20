@@ -43,10 +43,8 @@ public sealed class CutAudioEditingService
             "-nostats",
             "-y",
             "-i", inputPath,
-            "-vn",
-            "-ac", "2",
-            "-ar", "44100",
-            "-c:a", "pcm_s16le",
+            "-map", "0:a:0", "-vn",
+            "-c:a", "pcm_f64le",
             outputPath
         };
 
@@ -135,7 +133,7 @@ public sealed class CutAudioEditingService
             "-i", inputPath,
             "-filter_complex", filter,
             "-map", "[out]",
-            "-c:a", "pcm_s16le",
+            "-c:a", "pcm_f64le",
             outputPath
         };
 
@@ -176,12 +174,9 @@ public sealed class CutAudioEditingService
             "-nostats",
             "-y",
             "-i", inputPath,
-            "-f", "lavfi",
-            "-t", FormatSeconds(silenceDuration),
-            "-i", "anullsrc=channel_layout=stereo:sample_rate=44100",
             "-filter_complex", filter,
             "-map", "[out]",
-            "-c:a", "pcm_s16le",
+            "-c:a", "pcm_f64le",
             outputPath
         };
 
@@ -337,22 +332,20 @@ public sealed class CutAudioEditingService
 
     private static string BuildSilenceFilter(double startSeconds, double endSeconds, double currentDurationSeconds)
     {
-        if (startSeconds <= 0.0005d && endSeconds >= currentDurationSeconds - 0.0005d)
+        var pieces = new List<string>();
+        var labels = new List<string>();
+        void AddSegment(double start, double end, bool mute)
         {
-            return "[1:a]asetpts=PTS-STARTPTS[out]";
+            if (end <= start) return;
+            var label = $"[part{pieces.Count}]";
+            pieces.Add($"[0:a:0]atrim=start={FormatSeconds(start)}:end={FormatSeconds(end)},asetpts=PTS-STARTPTS" +
+                (mute ? ",volume=0:precision=double" : "") + label);
+            labels.Add(label);
         }
-
-        if (startSeconds <= 0.0005d)
-        {
-            return $"[1:a]asetpts=PTS-STARTPTS[s];[0:a]atrim=start={FormatSeconds(endSeconds)},asetpts=PTS-STARTPTS[a1];[s][a1]concat=n=2:v=0:a=1[out]";
-        }
-
-        if (endSeconds >= currentDurationSeconds - 0.0005d)
-        {
-            return $"[0:a]atrim=0:{FormatSeconds(startSeconds)},asetpts=PTS-STARTPTS[a0];[1:a]asetpts=PTS-STARTPTS[s];[a0][s]concat=n=2:v=0:a=1[out]";
-        }
-
-        return $"[0:a]atrim=0:{FormatSeconds(startSeconds)},asetpts=PTS-STARTPTS[a0];[1:a]asetpts=PTS-STARTPTS[s];[0:a]atrim=start={FormatSeconds(endSeconds)},asetpts=PTS-STARTPTS[a1];[a0][s][a1]concat=n=3:v=0:a=1[out]";
+        AddSegment(0, startSeconds, false);
+        AddSegment(startSeconds, endSeconds, true);
+        AddSegment(endSeconds, currentDurationSeconds, false);
+        return string.Join(";", pieces) + ";" + string.Concat(labels) + $"concat=n={pieces.Count}:v=0:a=1[out]";
     }
 
     private static string FormatSeconds(double seconds)

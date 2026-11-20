@@ -151,11 +151,8 @@ internal static partial class Program
                 }
 
                 var fps = probe.VideoFrameRate ?? 0d;
-                var totalFrames = probe.EstimatedVideoFrameCount is long count && count > 0
-                    ? (int)Math.Min(int.MaxValue, count)
-                    : CutVideoMath.EstimateFrameCount(probe.Duration, fps);
 
-                if (!CutVideoSettings.TryFromOptions(options, fps, totalFrames, out _, out var settingsError))
+                if (!CutVideoSettings.TryFromOptions(options, fps, int.MaxValue, out _, out var settingsError))
                 {
                     ShowCliError(settingsError ?? MediaActionMessages.CutVideoSettingsInvalid());
                     return false;
@@ -207,7 +204,9 @@ internal static partial class Program
                 return false;
             }
 
-            using var picker = new CutVideoForm(inputPaths[0], ffmpegPath, probe, new FfmpegRunner(logger));
+            using var picker = new CutVideoForm(inputPaths[0], ffmpegPath, probe, new FfmpegRunner(logger),
+                previewLoader: null, countFrames: probe.HasExactVideoFrameCount ? null :
+                    token => ffprobeRunnerUi.CountVideoFramesAsync(ffprobePath, inputPaths[0], token));
             if (picker.ShowDialog() != DialogResult.OK || picker.Selection is null)
             {
                 return false;

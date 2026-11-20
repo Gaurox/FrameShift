@@ -68,7 +68,8 @@ internal static class AddSubtitlesToVideoPlanner
     private static bool HasIncompatibleStreamsForMovText(MediaProbeResult probe)
     {
         return probe.Streams.Any(stream =>
-                   string.Equals(stream.CodecType, "data", StringComparison.OrdinalIgnoreCase) ||
+                   (string.Equals(stream.CodecType, "data", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(stream.CodecTag, "tmcd", StringComparison.OrdinalIgnoreCase)) ||
                    string.Equals(stream.CodecType, "attachment", StringComparison.OrdinalIgnoreCase)) ||
                probe.Streams.Any(stream =>
                    string.Equals(stream.CodecType, "subtitle", StringComparison.OrdinalIgnoreCase) &&

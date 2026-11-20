@@ -6,5 +6,11 @@ public sealed record MediaStreamInfo(
     string? CodecName)
 {
     internal double? StartSeconds { get; init; }
+    internal bool IsDefault { get; init; }
+    internal double? DurationSeconds { get; init; }
     internal int SampleRate { get; init; }
+    internal int Channels { get; init; }
+    internal int? BitDepth { get; init; }
+    internal string? CodecTag { get; init; }
+    internal bool IsAttachedPicture { get; init; }
 }

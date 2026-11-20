@@ -206,7 +206,7 @@ internal sealed class UpscaleRawVideoPipeline
             "-pix_fmt", "rgb24",
             "-video_size", sizeText,
             .. AiVideoTimeline.Offset(probe),
-            "-framerate", frameRate.ToString("0.###", CultureInfo.InvariantCulture),
+            "-framerate", frameRate.ToString("0.#########", CultureInfo.InvariantCulture),
             "-i", "-",
             "-i", sourceVideoPath,
             "-map", "0:v:0"

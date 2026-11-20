@@ -36,7 +36,7 @@ internal static class InterpolateVideoPlanner
 
         // minterpolate needs future frames to emit the final source interval, even on a one-frame clip.
         var duration = videoDurationSeconds.ToString("0.#########", CultureInfo.InvariantCulture);
-        var filter = $"tpad=stop_mode=clone:stop=2,minterpolate=fps={fpsCulture},trim=duration={duration}";
+        var filter = $"tpad=stop_mode=clone:stop=2,minterpolate=fps={fpsCulture},trim=duration={duration},{ConversionActionHelper.EvenDimensionPad}";
 
         return
         [

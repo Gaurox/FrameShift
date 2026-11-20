@@ -55,7 +55,7 @@ public sealed class FfprobeRunner
         CancellationToken cancellationToken,
         bool includeChapters = false)
     {
-        const string entries = "format=duration,start_time:stream=index,codec_type,codec_name,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,nb_frames,duration,start_time,sample_rate,channels,pix_fmt,color_space,color_transfer,color_primaries,color_range,profile,bits_per_raw_sample,bit_rate:stream_disposition=attached_pic:stream_tags=rotate,DURATION:stream_side_data=rotation,side_data_type,max_luminance,max_content";
+        const string entries = "format=duration,start_time:stream=index,codec_type,codec_name,codec_tag_string,field_order,width,height,sample_aspect_ratio,avg_frame_rate,r_frame_rate,nb_frames,duration,start_time,sample_rate,channels,pix_fmt,color_space,color_transfer,color_primaries,color_range,profile,bits_per_raw_sample,bit_rate:stream_disposition=attached_pic,default:stream_tags=rotate,DURATION:stream_side_data=rotation,side_data_type,max_luminance,max_content";
         var arguments = new[]
         {
             "-v", "error",
@@ -92,6 +92,7 @@ public sealed class FfprobeRunner
             var primaryAudioChannels = 0;
             var rotationDegrees = 0;
             var videoPixelFormat = default(string);
+            var videoFieldOrder = default(string);
             var videoColorSpace = default(string);
             var videoColorTransfer = default(string);
             var videoColorPrimaries = default(string);
@@ -115,17 +116,19 @@ public sealed class FfprobeRunner
                     ? codecElement.GetString()
                     : null;
 
-                var stream = new MediaStreamInfo(index, codecType, codecName);
-                if (codecType == "audio")
+                var hasStart = double.TryParse(GetStringValue(streamElement, "start_time"), NumberStyles.Float,
+                    CultureInfo.InvariantCulture, out var start) && double.IsFinite(start);
+                var stream = new MediaStreamInfo(index, codecType, codecName)
                 {
-                    var hasStart = double.TryParse(GetStringValue(streamElement, "start_time"), NumberStyles.Float,
-                        CultureInfo.InvariantCulture, out var audioStart) && double.IsFinite(audioStart);
-                    stream = stream with
-                    {
-                        StartSeconds = hasStart ? audioStart : null,
-                        SampleRate = GetPositiveInt(streamElement, "sample_rate")
-                    };
-                }
+                    StartSeconds = hasStart ? start : null,
+                    IsDefault = streamElement.TryGetProperty("disposition", out var disposition) && GetPositiveInt(disposition, "default") != 0,
+                    DurationSeconds = ReadStreamDuration(streamElement, start),
+                    SampleRate = GetPositiveInt(streamElement, "sample_rate"),
+                    Channels = GetPositiveInt(streamElement, "channels"),
+                    BitDepth = TryParseBitDepth(GetStringValue(streamElement, "bits_per_raw_sample")),
+                    CodecTag = GetStringValue(streamElement, "codec_tag_string"),
+                    IsAttachedPicture = IsAttachedPicture(streamElement)
+                };
                 streams.Add(stream);
 
                 if (string.Equals(codecType, "audio", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(codecName))
@@ -154,6 +157,7 @@ public sealed class FfprobeRunner
                     if (double.TryParse(GetStringValue(streamElement, "start_time"), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedStart))
                         videoStartSeconds = parsedStart;
                     videoPixelFormat = GetStringValue(streamElement, "pix_fmt");
+                    videoFieldOrder = GetStringValue(streamElement, "field_order");
                     videoColorSpace = GetStringValue(streamElement, "color_space");
                     videoColorTransfer = GetStringValue(streamElement, "color_transfer");
                     videoColorPrimaries = GetStringValue(streamElement, "color_primaries");
@@ -203,23 +207,7 @@ public sealed class FfprobeRunner
                         videoFrameCount = parsedFrameCount;
                     }
 
-                    if (streamElement.TryGetProperty("duration", out var streamDurationElement) &&
-                        double.TryParse(streamDurationElement.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedStreamDuration) &&
-                        parsedStreamDuration > 0)
-                    {
-                        videoStreamDurationSeconds = parsedStreamDuration;
-                    }
-                    else if (streamElement.TryGetProperty("tags", out var tags))
-                    {
-                        // Matroska writes the end timestamp in nanosecond precision as HH:MM:SS.fffffffff.
-                        var endTag = GetStringValue(tags, "DURATION");
-                        var dot = endTag?.IndexOf('.') ?? -1;
-                        if (dot >= 0 && endTag!.Length > dot + 8)
-                            endTag = endTag[..(dot + 8)];
-                        if (TimeSpan.TryParse(endTag, CultureInfo.InvariantCulture, out var end) &&
-                            end.TotalSeconds > videoStartSeconds)
-                            videoStreamDurationSeconds = end.TotalSeconds - videoStartSeconds;
-                    }
+                    videoStreamDurationSeconds = stream.DurationSeconds;
                 }
             }
 
@@ -248,6 +236,7 @@ public sealed class FfprobeRunner
                 var framePeak = await TryReadHdrPeakAsync(executablePath, inputPath, cancellationToken).ConfigureAwait(false);
                 if (framePeak is not null) videoPeakLuminanceNits = Math.Max(videoPeakLuminanceNits ?? 0, framePeak.Value);
             }
+            var hasExactVideoFrameCount = videoFrameCount.HasValue;
             if (videoFrameCount is null &&
                 videoFrameRate is not null &&
                 durationSeconds is not null &&
@@ -277,6 +266,7 @@ public sealed class FfprobeRunner
                 PrimaryAudioChannels = primaryAudioChannels,
                 RotationDegrees = rotationDegrees,
                 VideoPixelFormat = videoPixelFormat,
+                VideoFieldOrder = videoFieldOrder,
                 VideoColorSpace = videoColorSpace,
                 VideoColorTransfer = videoColorTransfer,
                 VideoColorPrimaries = videoColorPrimaries,
@@ -286,6 +276,7 @@ public sealed class FfprobeRunner
                 VideoBitDepth = videoBitDepth,
                 VideoBitRate = videoBitRate,
                 VideoDurationSeconds = videoStreamDurationSeconds,
+                HasExactVideoFrameCount = hasExactVideoFrameCount,
                 VideoStartSeconds = videoStartSeconds,
                 FormatStartSeconds = formatStartSeconds,
                 VideoSampleAspectRatio = videoSampleAspectRatio,
@@ -320,6 +311,14 @@ public sealed class FfprobeRunner
             chapters.Add(new MediaChapter(start, end, tags));
         }
         return chapters;
+    }
+
+    internal async Task<int?> CountVideoFramesAsync(string executable, string path, CancellationToken token)
+    {
+        var result = await RunProbeAsync(executable, ["-v", "error", "-select_streams", "V:0",
+            "-count_frames", "-show_entries", "stream=nb_read_frames", "-of", "default=nw=1:nk=1", path], token).ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        return result.Success && int.TryParse(result.Output.Trim(), out var frames) && frames > 0 ? frames : null;
     }
 
     internal async Task<bool> HasDecodableVideoFrameAsync(string executable, string path, CancellationToken token)
@@ -361,7 +360,7 @@ public sealed class FfprobeRunner
         {
             "-v", "error",
             "-show_data",
-            "-show_entries", "format=format_name,duration,start_time:stream=index,codec_type,codec_name,codec_tag_string,profile,level,width,height,pix_fmt,color_space,color_transfer,color_primaries,color_range,field_order,time_base,avg_frame_rate,r_frame_rate,sample_aspect_ratio,start_time,sample_fmt,sample_rate,channels,channel_layout,extradata:stream_disposition=attached_pic:stream_tags=rotate:stream_side_data=rotation",
+            "-show_entries", "format=format_name,duration,start_time:stream=index,codec_type,codec_name,codec_tag_string,profile,level,width,height,pix_fmt,color_space,color_transfer,color_primaries,color_range,field_order,time_base,avg_frame_rate,r_frame_rate,sample_aspect_ratio,start_time,sample_fmt,sample_rate,channels,channel_layout,extradata:stream_disposition=attached_pic:stream_tags=rotate:stream_side_data=rotation,displaymatrix",
             "-of", "json",
             inputPath
         };
@@ -383,6 +382,7 @@ public sealed class FfprobeRunner
 
             JoinVideoStreamInfo? video = null;
             JoinAudioStreamInfo? audio = null;
+            var videoStreamIndex = 0;
             var videoStreamCount = 0;
             var audioStreamCount = 0;
             var otherStreamCount = 0;
@@ -395,6 +395,7 @@ public sealed class FfprobeRunner
                     videoStreamCount++;
                     if (video is null)
                     {
+                        videoStreamIndex = GetPositiveInt(stream, "index");
                         video = new JoinVideoStreamInfo(
                             GetStringValue(stream, "codec_name"),
                             GetStringValue(stream, "codec_tag_string"),
@@ -413,7 +414,10 @@ public sealed class FfprobeRunner
                             GetStringValue(stream, "sample_aspect_ratio"),
                             GetStringValue(stream, "start_time"),
                             ComputeDataHash(GetStringValue(stream, "extradata")),
-                            TryGetRotationDegrees(stream));
+                            TryGetRotationDegrees(stream))
+                        {
+                            DisplayMatrix = ReadDisplayMatrix(stream)
+                        };
                     }
 
                     continue;
@@ -464,7 +468,7 @@ public sealed class FfprobeRunner
                 audioStreamCount,
                 otherStreamCount,
                 video,
-                audio) { FormatStartTime = formatStart }, null);
+                audio) { FormatStartTime = formatStart, VideoStreamIndex = videoStreamIndex }, null);
         }
         catch (Exception ex)
         {
@@ -741,6 +745,36 @@ public sealed class FfprobeRunner
             parsedBitDepth > 0)
         {
             return parsedBitDepth;
+        }
+
+        return null;
+    }
+
+    private static double? ReadStreamDuration(JsonElement stream, double start)
+    {
+        if (double.TryParse(GetStringValue(stream, "duration"), NumberStyles.Float, CultureInfo.InvariantCulture, out var duration) &&
+            double.IsFinite(duration) && duration > 0)
+            return duration;
+
+        if (!stream.TryGetProperty("tags", out var tags)) return null;
+
+        // Matroska stores an end timestamp with nanosecond precision.
+        var endTag = GetStringValue(tags, "DURATION");
+        var dot = endTag?.IndexOf('.') ?? -1;
+        if (dot >= 0 && endTag!.Length > dot + 8)
+            endTag = endTag[..(dot + 8)];
+        return TimeSpan.TryParse(endTag, CultureInfo.InvariantCulture, out var end) && end.TotalSeconds > start
+            ? end.TotalSeconds - start
+            : null;
+    }
+
+    private static string? ReadDisplayMatrix(JsonElement stream)
+    {
+        if (stream.TryGetProperty("side_data_list", out var sideData) && sideData.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var entry in sideData.EnumerateArray())
+                if (GetStringValue(entry, "displaymatrix") is { } matrix)
+                    return matrix;
         }
 
         return null;

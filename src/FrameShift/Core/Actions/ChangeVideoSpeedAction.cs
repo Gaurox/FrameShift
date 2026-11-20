@@ -100,8 +100,8 @@ public sealed class ChangeVideoSpeedAction : IFrameShiftAction
             var nvencQuality = probe.VideoHeight >= 2160 ? 28 : 24;
 
             Task<FfmpegRunResult> RunAsync(bool nvenc) => _ffmpegRunner.RunAsync(ffmpegPath,
-                BuildArguments(request.InputPath, outputPath, sourceExtension, settings, probe.FormatStartSeconds,
-                    audioStreams, probe.HasSubtitles, chaptersPath, nvenc ? nvencQuality : null),
+                BuildArguments(request.InputPath, outputPath, sourceExtension, settings, probe,
+                    audioStreams, chaptersPath, nvenc ? nvencQuality : null),
                 TimeSpan.FromSeconds(targetDurationSeconds), request.ProgressReporter, request.InputPath,
                 Descriptor.DisplayName, nvenc ? "NVENC" : "CPU", cancellationToken);
 
@@ -143,9 +143,8 @@ public sealed class ChangeVideoSpeedAction : IFrameShiftAction
         string outputPath,
         string extension,
         ChangeSpeedSettings settings,
-        double formatStartSeconds,
+        MediaProbeResult probe,
         IReadOnlyList<MediaStreamInfo> audioStreams,
-        bool hasSubtitles,
         string? chaptersPath,
         int? nvencQuality)
     {
@@ -165,10 +164,10 @@ public sealed class ChangeVideoSpeedAction : IFrameShiftAction
             var stream = audioStreams[index];
             args.AddRange(["-map", FormattableString.Invariant($"0:{stream.Index}"),
                 FormattableString.Invariant($"-filter:a:{index}"),
-                BuildAudioFilter(stream.SampleRate, settings, AudioDelay(stream, formatStartSeconds))]);
+                BuildAudioFilter(stream.SampleRate, settings, AudioDelay(stream, probe.FormatStartSeconds), stream.DurationSeconds)]);
         }
 
-        if (hasSubtitles && extension != ".avi")
+        if (probe.HasSubtitles && extension != ".avi")
         {
             var subtitleFilter = $"setts=pts='round(PTS*{setPtsFactor})':dts='round(DTS*{setPtsFactor})':" +
                 $"duration='if(gt(DURATION,0),max(1,round(DURATION*{setPtsFactor})),DURATION)'";
@@ -182,6 +181,22 @@ public sealed class ChangeVideoSpeedAction : IFrameShiftAction
         if (extension != ".avi")
             args.AddRange(["-fps_mode", "passthrough", "-enc_time_base:v", "filter"]);
 
+        if (extension is ".mp4" or ".mov" or ".m4v")
+        {
+            var videoIndex = 0;
+            foreach (var stream in probe.Streams.Where(s => s.CodecType == "video" && !s.IsAttachedPicture))
+            {
+                if (stream.DurationSeconds is > 0 and var duration)
+                {
+                    var end = (AudioDelay(stream, probe.FormatStartSeconds) + duration) / settings.SpeedFactor;
+                    var specifier = FormattableString.Invariant($":v:{videoIndex}");
+                    args.AddRange([$"-bf{specifier}", "0", $"-bsf{specifier}", ConversionActionHelper.LastVideoPacketDuration(end)]);
+                }
+                videoIndex++;
+            }
+            args.AddRange(["-video_track_timescale", "1000000"]);
+        }
+
         args.Add(outputPath);
         return args;
     }
@@ -192,14 +207,21 @@ public sealed class ChangeVideoSpeedAction : IFrameShiftAction
     internal static double AudioDelay(MediaStreamInfo? stream, double formatStartSeconds) =>
         Math.Max(0, (stream?.StartSeconds ?? formatStartSeconds) - formatStartSeconds);
 
-    internal static string BuildAudioFilter(int sampleRate, ChangeSpeedSettings settings, double sourceDelay)
+    internal static string BuildAudioFilter(int sampleRate, ChangeSpeedSettings settings, double sourceDelay, double? sourceDuration = null)
     {
         // Fill timestamp gaps before changing the sample stream so those gaps scale with the video.
         const string fillGaps = "asetpts=PTS-STARTPTS,aresample=async=1:min_comp=0.002:min_hard_comp=0.002:first_pts=0";
         var scaledDelay = sourceDelay / settings.SpeedFactor;
         if (settings.KeepPitch)
-            return fillGaps + "," + ChangeAudioSpeedAction.BuildAtempoChain(settings.SpeedFactor) +
+        {
+            var tempo = ChangeAudioSpeedAction.BuildAtempoChain(settings.SpeedFactor);
+            // atempo buffers short inputs and can otherwise emit no samples at all.
+            if (sourceDuration is > 0 and <= 0.1)
+                tempo = "apad=pad_dur=2," + tempo +
+                    FormattableString.Invariant($",atrim=duration={sourceDuration.Value / settings.SpeedFactor:0.#########}");
+            return fillGaps + "," + tempo +
                 FormattableString.Invariant($",asetpts=PTS-STARTPTS+{scaledDelay:0.#########}/TB");
+        }
 
         if (sampleRate <= 0) sampleRate = FallbackSampleRate;
         var targetRate = Math.Max(1000, (int)Math.Round(sampleRate * settings.SpeedFactor));

@@ -65,7 +65,7 @@ public sealed class CropVideoForm : Form
         _probe = probe;
         _ffmpegRunner = ffmpegRunner;
         _capturePreview = previewLoader ?? ((seconds, token) => PreviewFrameHelper.CaptureFrameAsync(
-            ffmpegPath, ffmpegRunner, inputPath, seconds, "Crop Video Preview", token));
+            ffmpegPath, ffmpegRunner, inputPath, seconds, "Crop Video Preview", token, useFirstVideoStream: true));
 
         SuspendLayout();
 

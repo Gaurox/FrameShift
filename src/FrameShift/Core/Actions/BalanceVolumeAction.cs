@@ -49,6 +49,7 @@ public sealed class BalanceVolumeAction : IFrameShiftAction
             if (!probe.HasAudio)
                 return new(false, MediaActionMessages.MissingAudioTrack());
 
+            if (extension is ".wav" or ".wave") codec = ExtractAudioCatalog.GetWaveCodec(probe.AudioCodecs.FirstOrDefault());
             output = OutputOperation.ForFile(OutputPathHelper.GetOutputPath(request.InputPath,
                 $"_balanced_{settings.Intensity}", extension == ".wave" ? ".wav" : extension));
             request.Logger.Log($"Running 'balance-volume': intensity={settings.Intensity}, codec={codec}, single pass, video stream copy.");

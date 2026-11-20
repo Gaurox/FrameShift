@@ -36,6 +36,8 @@ public sealed record JoinVideoProbeResult(
 
     public double DurationSeconds => Duration?.TotalSeconds ?? 0d;
 
+    internal int VideoStreamIndex { get; init; }
+
     internal string? FormatStartTime { get; init; }
 
     internal double VideoOffsetSeconds
@@ -84,6 +86,8 @@ public sealed record JoinVideoStreamInfo(
     string? ExtraDataHash,
     int RotationDegrees)
 {
+    internal string? DisplayMatrix { get; init; }
+
     public bool IsHdrLikely
     {
         get

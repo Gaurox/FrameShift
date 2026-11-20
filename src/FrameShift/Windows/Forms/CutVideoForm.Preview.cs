@@ -42,9 +42,12 @@ public sealed partial class CutVideoForm
             _labelPreviewState.Text = L.Get("CutVideoForm_Preview_Loading_preview_7e19fdfb");
             VideoLoopFramePosition? position = null;
             var seconds = Math.Max(0d, (frame - 1) / _fps);
-            if (native || cutPosition is not null)
+            var decodedCutPreview = !native && _useDecodedCutPreview && _loopContext == LoopContext.Cut && _timingIndex is not null;
+            if (native || cutPosition is not null || decodedCutPreview)
             {
-                position = cutPosition ?? await ResolveNativeBoundaryAsync(boundary, frame, nativeTime, cancellation.Token);
+                position = cutPosition ?? (native
+                    ? await ResolveNativeBoundaryAsync(boundary, frame, nativeTime, cancellation.Token)
+                    : await _timingIndex!.ResolveFrameAsync(frame, cancellation.Token));
                 cancellation.Token.ThrowIfCancellationRequested();
                 seconds = position.Time;
                 bitmap = _hasInjectedCapture ? await _capturePreview(seconds, cancellation.Token)
@@ -57,6 +60,21 @@ public sealed partial class CutVideoForm
             if (native && position is not null)
             {
                 CommitNativeBoundary(boundary, position, nativeTime is null);
+                RefreshSelectionUi(false);
+            }
+            if (decodedCutPreview && cutPosition is null && position?.Number == frame &&
+                frame == (boundary == "end" ? _selection.EndFrame : _selection.StartFrame))
+            {
+                if (boundary == "end")
+                {
+                    _nativeEndPosition = position;
+                    _nativeEndTime = position.End;
+                }
+                else
+                {
+                    _nativeStartPosition = position;
+                    _nativeStartTime = position.Time;
+                }
                 RefreshSelectionUi(false);
             }
             var previousBitmap = _currentPreviewBitmap;

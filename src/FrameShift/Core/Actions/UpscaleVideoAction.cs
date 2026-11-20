@@ -402,7 +402,7 @@ public sealed class UpscaleVideoAction : IFrameShiftAction
             "-hide_banner", "-loglevel", "error", "-stats_period", "0.25",
             "-progress", "pipe:1", "-nostats", "-y",
             .. AiVideoTimeline.Offset(probe),
-            "-framerate", frameRate.ToString("0.###", CultureInfo.InvariantCulture),
+            "-framerate", frameRate.ToString("0.#########", CultureInfo.InvariantCulture),
             "-start_number", "1", "-i", Path.Combine(framesDirectory, TempFramePattern),
             "-i", sourceVideoPath,
             "-map", "0:v:0"

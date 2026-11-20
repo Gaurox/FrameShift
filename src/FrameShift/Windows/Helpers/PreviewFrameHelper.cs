@@ -82,8 +82,10 @@ public static class PreviewFrameHelper
                 "-loglevel", "error",
                 "-y",
                 "-ss", Math.Max(0.0, seconds).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture),
-                "-i", inputPath
             };
+            if (Path.GetExtension(inputPath).Equals(".webp", StringComparison.OrdinalIgnoreCase))
+                arguments.AddRange(["-f", "image2", "-pattern_type", "none"]);
+            arguments.AddRange(["-i", inputPath]);
 
             if (useFirstVideoStream)
                 arguments.AddRange(["-map", "0:V:0"]);

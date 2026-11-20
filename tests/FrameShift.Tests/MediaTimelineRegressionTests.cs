@@ -8,6 +8,49 @@ namespace FrameShift.Tests;
 
 public sealed class MediaTimelineRegressionTests
 {
+    [Fact]
+    public async Task CutFromEditedWorkingCopyKeepsOriginalWavePrecisionAndLayout()
+    {
+        using var fixture = new VideoLoopExportFixture();
+        var source = Path.Combine(fixture.Root, "six canaux.wav");
+        await fixture.RunAsync(["-f", "lavfi", "-i", "anullsrc=r=96000:cl=5.1", "-t", "2", "-c:a", "pcm_s24le", source]);
+        var editor = new CutAudioEditingService(fixture.Runner);
+        var ffmpeg = fixture.Tools.ResolveFfmpegPath();
+        var copy = await editor.CreateEditableWorkingCopyAsync(ffmpeg, source, fixture.Root, CancellationToken.None);
+        var edited = await editor.SilenceSelectionAsync(ffmpeg, copy, fixture.Root, 0, 0.25, 2, CancellationToken.None);
+        var options = new Dictionary<string, string>(new CutAudioSettings(0, 1).ToOptions())
+        {
+            [ActionOptionKeys.WorkingFile] = edited
+        };
+        var action = new CutAudioAction(fixture.Runner, fixture.Prober, fixture.Tools);
+        var result = await action.ExecuteAsync(new ActionRequest(source, new AppLogger(), null, options), CancellationToken.None);
+        Assert.True(result.Success, result.Message);
+        var probe = await fixture.ReadProbeAsync(result.OutputPath!);
+        Assert.Equal(6, probe.PrimaryAudioChannels);
+        Assert.Equal(96000, probe.PrimaryAudioSampleRate);
+        Assert.Equal("pcm_s24le", Assert.Single(probe.AudioCodecs));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ShortAudioEffectsProduceSamples(bool changePitch)
+    {
+        using var fixture = new VideoLoopExportFixture();
+        var source = Path.Combine(fixture.Root, "clic.wav");
+        await fixture.RunAsync(["-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=0.01",
+            "-c:a", "pcm_s24le", source]);
+        IFrameShiftAction action = changePitch
+            ? new ChangePitchAction(fixture.Runner, fixture.Prober, fixture.Tools)
+            : new ChangeAudioSpeedAction(fixture.Runner, fixture.Prober, fixture.Tools);
+        var options = changePitch ? new ChangePitchSettings(12, true).ToOptions() : new ChangeSpeedSettings(2, true).ToOptions();
+        var result = await action.ExecuteAsync(new ActionRequest(source, new AppLogger(), null, options), CancellationToken.None);
+        Assert.True(result.Success, result.Message);
+        var probe = await fixture.ReadProbeAsync(result.OutputPath!);
+        Assert.Equal("pcm_s24le", Assert.Single(probe.AudioCodecs));
+        Assert.Equal(changePitch ? 0.01 : 0.005, probe.Duration!.Value.TotalSeconds, 5);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

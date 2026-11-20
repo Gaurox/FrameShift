@@ -134,7 +134,7 @@ public sealed class RotateFlipVideoForm : Form
                 _inputPath,
                 seconds,
                 "Rotate / Flip Video Preview",
-                localCts.Token).ConfigureAwait(true);
+                localCts.Token, useFirstVideoStream: true).ConfigureAwait(true);
 
             if (_closing || IsDisposed || localCts.IsCancellationRequested || !ReferenceEquals(_previewLoadCts, localCts))
             {

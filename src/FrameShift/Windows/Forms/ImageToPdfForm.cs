@@ -3259,6 +3259,7 @@ public sealed class ImageToPdfForm : Form
                 bitmap = await Task.Run(() =>
                 {
                     using var image = Image.FromFile(path);
+                    ImageBitmapHelper.ApplyOrientation(image);
                     ValidateImageSize(path, image.Width, image.Height);
                     return new Bitmap(image);
                 }, token);
@@ -3278,7 +3279,7 @@ public sealed class ImageToPdfForm : Form
         {
             // Fixed images must not use the video preview's -ss: seeking WebP can yield no frame.
             var result = await _ffmpegRunner.RunAsync(_ffmpegPath,
-                ["-hide_banner", "-loglevel", "error", "-i", path, "-frames:v", "1", temporary],
+                ["-hide_banner", "-loglevel", "error", "-f", "image2", "-pattern_type", "none", "-i", path, "-frames:v", "1", temporary],
                 null, null, path, "Image to PDF WebP Preview", "CPU", token);
             token.ThrowIfCancellationRequested();
             if (result.Canceled || result.ExitCode != 0 || !File.Exists(temporary))

@@ -17,7 +17,9 @@ public sealed partial class CutVideoForm : Form
     private const int StandardInlineButtonWidth = 28;
     private readonly string _inputPath;
     private readonly double _fps;
-    private readonly int _totalFrames;
+    private int _totalFrames;
+    private bool _frameCountIsApproximate;
+    private readonly bool _useDecodedCutPreview;
     private readonly Panel _previewPanel;
     private readonly PictureBox _previewBox;
     private readonly TextBox _textStart;
@@ -43,7 +45,8 @@ public sealed partial class CutVideoForm : Form
         : this(inputPath, ffmpegPath, probe, ffmpegRunner, null) { }
 
     internal CutVideoForm(string inputPath, string ffmpegPath, MediaProbeResult probe, FfmpegRunner ffmpegRunner,
-        Func<double, CancellationToken, Task<Bitmap>>? previewLoader)
+        Func<double, CancellationToken, Task<Bitmap>>? previewLoader,
+        Func<CancellationToken, Task<int?>>? countFrames = null)
     {
         _inputPath = inputPath;
         _hasInjectedCapture = previewLoader is not null;
@@ -59,6 +62,7 @@ public sealed partial class CutVideoForm : Form
             throw new InvalidOperationException(MediaActionMessages.VideoFrameCountUnavailable());
         }
 
+        _useDecodedCutPreview = _frameCountIsApproximate = countFrames is not null;
         _selection = new SelectionState(1, _totalFrames);
         _dragState = new DragState();
         _uiState = new UiState();
@@ -129,7 +133,7 @@ public sealed partial class CutVideoForm : Form
         var buttonCancel = FrameShiftUiFactory.CreateMeasuredActionButton(L.Get("CutVideoForm_Cancel_998b9c48"), false);
         buttonCancel.DialogResult = DialogResult.Cancel;
         var header = FrameShiftUiFactory.CreateHeader(L.Get("CutVideoForm_FrameShift_Cut_video_654b1c4b"),
-            L.Format("CutVideoForm_Source_0_FPS_1_0_Frames_2_5338f9af",Path.GetFileName(_inputPath),_fps,_totalFrames),
+            FrameCountDescription(),
             IconPaths.ContextMenuIco("cut-video-audio-icon.ico"), IconPaths.AppIcon, "✂");
         _cutActions = FrameShiftDialogLayout.CreateActions(buttonCancel, _exportAllLoops, buttonOk);
         _cutRoot = FrameShiftEditorShellUi.CreateTimeline(header, _previewPanel, options, _cutActions);
@@ -146,12 +150,37 @@ public sealed partial class CutVideoForm : Form
         _previewTimer.Tick += PreviewTimerOnTick;
         InitializeNativeTiming();
         FormClosing += CloseAfterPreviewAsync;
-        Shown += async (_, _) => await RequestPreviewAsync(1);
+        Shown += async (_, _) =>
+        {
+            if (countFrames is not null)
+            {
+                await QueueNativeWork(async token =>
+                {
+                    IndexingStatus(token)(L.Get("Loop_Indexing"));
+                    var decodedCount = await countFrames(token);
+                    token.ThrowIfCancellationRequested();
+                    if (!CheckSourceStillValid() || decodedCount is not > 0) return;
+
+                    _totalFrames = decodedCount.Value;
+                    _frameCountIsApproximate = false;
+                    _selection.StartFrame = 1;
+                    _selection.EndFrame = _totalFrames;
+                    ClearNativeSelection();
+                    RefreshSelectionUi(false);
+                    header.SubtitleLabel.Text = FrameCountDescription();
+                });
+            }
+            await RequestPreviewAsync(1);
+        };
         RefreshSelectionUi(refreshPreview: false);
         ResumeLayout(true);
     }
 
     public CutVideoSettings? Selection { get; private set; }
+
+    private string FrameCountDescription() =>
+        L.Format("CutVideoForm_Source_0_FPS_1_0_Frames_2_5338f9af", Path.GetFileName(_inputPath), _fps, _totalFrames) +
+        (_frameCountIsApproximate ? L.Get("Loop_ApproximateNumbers") : string.Empty);
 
     private static TableLayoutPanel CreateBoundaryRows(Control start, Control end)
     {
@@ -284,6 +313,10 @@ public sealed partial class CutVideoForm : Form
                 throw new InvalidOperationException(L.Format("CutVideoForm_0_frame_must_be_an_integer_15224a16",Capitalize(target)));
             }
 
+            // If counting timed out, permit explicit ordinals beyond the visual estimate.
+            // The action validates the requested range against decoded frames.
+            if (_frameCountIsApproximate && target == "end" && frameValue > _totalFrames)
+                _totalFrames = frameValue;
             frameValue = Math.Clamp(frameValue, 1, _totalFrames);
             if (frameValue == (target == "start" ? _selection.StartFrame : _selection.EndFrame))
             {

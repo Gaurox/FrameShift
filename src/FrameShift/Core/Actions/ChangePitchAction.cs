@@ -77,8 +77,11 @@ public sealed class ChangePitchAction : IFrameShiftAction
             return new ActionExecutionResult(false, MediaActionMessages.DurationUnavailable());
         }
 
-        var sourceDurationSeconds = probe.Duration.Value.TotalSeconds;
-        var sampleRate = probe.PrimaryAudioSampleRate > 0 ? probe.PrimaryAudioSampleRate : FallbackSampleRate;
+        var track = probe.DefaultAudioStream;
+        if (track is null) return new(false, MediaActionMessages.MissingAudioTrack());
+        var sourceDurationSeconds = track.DurationSeconds
+            ?? probe.Duration.Value.TotalSeconds;
+        var sampleRate = track.SampleRate > 0 ? track.SampleRate : FallbackSampleRate;
         var targetDurationSeconds = settings.EstimatedOutputDuration(sourceDurationSeconds);
         var outputExtension = sourceExtension == ".wave" ? ".wav" : sourceExtension;
         using var output = OutputOperation.ForFile(OutputPathHelper.GetOutputPath(request.InputPath, settings.OutputSuffix, outputExtension));
@@ -90,7 +93,7 @@ public sealed class ChangePitchAction : IFrameShiftAction
 
         try
         {
-            var arguments = BuildArguments(request.InputPath, outputPath, outputExtension, settings, sampleRate);
+            var arguments = BuildArguments(request.InputPath, outputPath, outputExtension, settings, sampleRate, track.CodecName, track.Index, targetDurationSeconds);
             var result = await _ffmpegRunner.RunAsync(
                 ffmpegPath,
                 arguments,
@@ -138,7 +141,7 @@ public sealed class ChangePitchAction : IFrameShiftAction
         string outputPath,
         string extension,
         ChangePitchSettings settings,
-        int sampleRate)
+        int sampleRate, string? sourceCodec, int streamIndex, double outputDuration)
     {
         var args = new List<string>
         {
@@ -148,14 +151,14 @@ public sealed class ChangePitchAction : IFrameShiftAction
             "-progress", "pipe:1",
             "-nostats",
             "-y",
-            "-i", inputPath,
+            "-i", inputPath, "-map", $"0:{streamIndex}",
             "-vn"
         };
 
         if (settings.KeepDuration)
         {
             args.Add("-af");
-            args.Add($"rubberband=pitch={settings.PitchFactor.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)}");
+            args.Add($"apad=pad_dur=1,rubberband=pitch={settings.PitchFactor.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)},atrim=duration={outputDuration.ToString("0.#########", System.Globalization.CultureInfo.InvariantCulture)}");
         }
         else
         {
@@ -164,7 +167,7 @@ public sealed class ChangePitchAction : IFrameShiftAction
             args.Add($"asetrate={targetRate},aresample={sampleRate}");
         }
 
-        var encodingPlan = GetEncodingPlan(extension);
+        var encodingPlan = GetEncodingPlan(extension, sourceCodec);
         args.Add("-c:a");
         args.Add(encodingPlan.Codec);
         args.AddRange(encodingPlan.Args);
@@ -173,12 +176,12 @@ public sealed class ChangePitchAction : IFrameShiftAction
         return args;
     }
 
-    private static AudioEncodingPlan GetEncodingPlan(string extension)
+    private static AudioEncodingPlan GetEncodingPlan(string extension, string? sourceCodec)
     {
         return extension switch
         {
             ".mp3"  => new AudioEncodingPlan("Audio", "libmp3lame", ["-b:a", "320k"]),
-            ".wav"  => new AudioEncodingPlan("Audio", "pcm_s16le", []),
+            ".wav"  => new AudioEncodingPlan("Audio", ExtractAudioCatalog.GetWaveCodec(sourceCodec), []),
             ".flac" => new AudioEncodingPlan("Audio", "flac", ["-compression_level", "5"]),
             ".wma" => new AudioEncodingPlan("Audio", "wmav2", ["-b:a", "192k", "-ar", "44100", "-ac", "2"]),
             ".aac" or ".m4a" => new AudioEncodingPlan("Audio", "aac", ["-b:a", "256k"]),

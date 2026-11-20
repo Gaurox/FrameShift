@@ -142,7 +142,7 @@ public sealed class VideoLoopExporter(FfmpegRunner runner, FfprobeRunner probeRu
                 // The final frame must last until the exclusive selection boundary,
                 // exactly like each junction inside the continuous preview artifact.
                 if (!compactNatural) final.AddRange(["-bf", "0"]);
-                final.AddRange(["-bsf:v", LastPacketDuration(cycleDuration * settings.Repetitions)]);
+                final.AddRange(["-bsf:v", ConversionActionHelper.LastVideoPacketDuration(cycleDuration * settings.Repetitions)]);
             }
             if (keepAudio) final.AddRange(["-map", "0:a:0", "-c:a", "aac", "-b:a", "256k"]);
             else final.Add("-an");
@@ -201,7 +201,7 @@ public sealed class VideoLoopExporter(FfmpegRunner runner, FfprobeRunner probeRu
         var encoderIndex = args.Count;
         if (compactNatural)
             args.AddRange(["-bf", "0", "-enc_time_base:v", "1:1000000", "-video_track_timescale", "1000000",
-                "-bsf:v", LastPacketDuration(bounds.DurationSeconds)]);
+                "-bsf:v", ConversionActionHelper.LastVideoPacketDuration(bounds.DurationSeconds)]);
         else
             args.AddRange(["-c:v", "ffv1", "-level", "3"]);
         args.AddRange(["-fps_mode", "passthrough"]);
@@ -341,8 +341,6 @@ public sealed class VideoLoopExporter(FfmpegRunner runner, FfprobeRunner probeRu
         await budget.RunAsync(runner, executable, args, duration, progress, token, workingDirectory: workingDirectory).ConfigureAwait(false);
     }
 
-    private static string LastPacketDuration(double seconds)
-        => $"setts=duration='if(eq(NEXT_PTS,NOPTS),max(1,round({Number(seconds)}/TB-PTS)),DURATION)'";
 
     private static List<string> Prefix() => ["-hide_banner", "-loglevel", "error", "-stats_period", "0.25", "-progress", "pipe:1", "-nostats", "-y"];
 }

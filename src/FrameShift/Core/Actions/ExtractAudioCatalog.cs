@@ -69,7 +69,7 @@ public static class ExtractAudioCatalog
                 new ExtractAudioPlan("wav", ".wav", sourceCodec[..^2] + "le", [], false, "convert PCM byte order"),
             "wav" => IsWaveCopyCodec(sourceCodec)
                 ? new ExtractAudioPlan("wav", ".wav", "copy", [], true, $"copy {sourceCodec} stream")
-                : new ExtractAudioPlan("wav", ".wav", "pcm_s16le", [], false, "encode pcm_s16le"),
+                : CreateWaveEncodePlan(sourceCodec, probe.Streams.FirstOrDefault(s => s.CodecType == "audio")?.BitDepth),
             "flac" => sourceCodec == "flac"
                 ? new ExtractAudioPlan("flac", ".flac", "copy", [], true, "copy flac stream")
                 : new ExtractAudioPlan("flac", ".flac", "flac", ["-compression_level", "5"], false, "encode flac level 5"),
@@ -81,6 +81,18 @@ public static class ExtractAudioCatalog
                 : new ExtractAudioPlan("ogg", ".ogg", "libvorbis", ["-q:a", "6"], false, "encode vorbis q6"),
             _ => throw new NotSupportedException(L.Format("ExtractAudioCatalog_Unsupported_extraction_target_0_c3917520",targetId))
         };
+    }
+
+    private static ExtractAudioPlan CreateWaveEncodePlan(string sourceCodec, int? bitDepth)
+    {
+        var codec = sourceCodec is "flac" or "alac" ? bitDepth switch
+        {
+            > 24 => "pcm_s32le",
+            > 16 => "pcm_s24le",
+            _ => "pcm_s16le"
+        } : "pcm_s16le";
+
+        return new ExtractAudioPlan("wav", ".wav", codec, [], false, $"encode {codec}");
     }
 
     internal static string GetWaveCodec(string? codec) => codec is not null && IsWaveCopyCodec(codec) ? codec : "pcm_s16le";

@@ -81,7 +81,10 @@ public sealed class CutAudioAction : IFrameShiftAction
             return new ActionExecutionResult(false, MediaActionMessages.DurationUnavailable());
         }
 
-        var sourceDurationSeconds = probe.Duration.Value.TotalSeconds;
+        var firstAudio = probe.Streams.FirstOrDefault(stream => stream.CodecType == "audio");
+        // The editor's selection is relative to the first audio track, including on the direct path.
+        var trackOffset = Math.Max(0, (firstAudio?.StartSeconds ?? probe.FormatStartSeconds) - probe.FormatStartSeconds);
+        var sourceDurationSeconds = firstAudio?.DurationSeconds ?? (probe.Duration.Value.TotalSeconds - trackOffset);
         if (settings.StartSeconds < 0)
         {
             return new ActionExecutionResult(false, MediaActionMessages.CutAudioStartInvalid());
@@ -109,7 +112,14 @@ public sealed class CutAudioAction : IFrameShiftAction
         var outputExtension = sourceExtension == ".wave" ? ".wav" : sourceExtension;
         using var output = OutputOperation.ForFile(OutputPathHelper.GetOutputPath(request.InputPath, "_cut", outputExtension));
         var outputPath = output.WorkingPath;
-        var plan = GetEncodingPlan(outputExtension, probe.AudioCodecs.FirstOrDefault());
+        var sourceCodec = probe.AudioCodecs.FirstOrDefault();
+        if (outputExtension == ".wav" && processingInputPath != request.InputPath)
+        {
+            var original = await _ffprobeRunner.TryProbeMediaAsync(ffprobePath, request.InputPath, cancellationToken).ConfigureAwait(false);
+            if (original.Probe is null) return new(false, original.ErrorMessage ?? MediaActionMessages.ProbeFailed());
+            sourceCodec = original.Probe.AudioCodecs.FirstOrDefault();
+        }
+        var plan = GetEncodingPlan(outputExtension, sourceCodec);
 
         request.Logger.Log($"Running '{Descriptor.Id}' on '{Path.GetFileName(request.InputPath)}'...");
         request.Logger.Log($"Cut audio strategy: re-encode to {outputExtension} for sample-accurate trimming.");
@@ -117,7 +127,7 @@ public sealed class CutAudioAction : IFrameShiftAction
 
         try
         {
-            var arguments = BuildArguments(processingInputPath, outputPath, settings, plan);
+            var arguments = BuildArguments(processingInputPath, outputPath, settings, plan, trackOffset);
             var result = await _ffmpegRunner.RunAsync(
                 ffmpegPath,
                 arguments,
@@ -143,6 +153,9 @@ public sealed class CutAudioAction : IFrameShiftAction
                 return new ActionExecutionResult(false, failureMessage, null, false);
             }
 
+            var rendered = await _ffprobeRunner.TryProbeMediaAsync(ffprobePath, outputPath, cancellationToken).ConfigureAwait(false);
+            if (rendered.Probe?.HasAudio != true || rendered.Probe.Duration is not { TotalSeconds: > 0 })
+                return new(false, MediaActionMessages.MissingAudioTrack());
             return ConversionActionHelper.CompleteOutput(output, request, Descriptor.DisplayName, cancellationToken);
         }
         catch (OperationCanceledException)
@@ -168,7 +181,8 @@ public sealed class CutAudioAction : IFrameShiftAction
         string inputPath,
         string outputPath,
         CutAudioSettings settings,
-        AudioEncodingPlan plan)
+        AudioEncodingPlan plan,
+        double trackOffset)
     {
         var args = new List<string>
         {
@@ -179,7 +193,7 @@ public sealed class CutAudioAction : IFrameShiftAction
             "-nostats",
             "-y",
             "-i", inputPath,
-            "-ss", settings.StartSeconds.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture),
+            "-ss", (settings.StartSeconds + trackOffset).ToString("0.#########", System.Globalization.CultureInfo.InvariantCulture),
             "-t", settings.DurationSeconds.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture),
             "-vn",
             "-sn",

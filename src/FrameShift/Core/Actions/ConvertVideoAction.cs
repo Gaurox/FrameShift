@@ -192,7 +192,8 @@ public sealed class ConvertVideoAction : IFrameShiftAction
     {
         var needsPadding = (probe.VideoWidth % 2 != 0 || probe.VideoHeight % 2 != 0) &&
             plan.VideoCodec is "libx264" or "h264_nvenc" or "libx265" or "hevc_nvenc";
-        useHardwareDecode &= !needsPadding;
+        var deinterlace = !plan.IsRemux && probe.IsVideoInterlaced;
+        useHardwareDecode &= !needsPadding && !deinterlace;
         var cuvidDecoder = useHardwareDecode ? GetCuvidDecoder(probe.VideoCodec) : null;
         var useCudaPipeline = useHardwareDecode &&
             !string.IsNullOrWhiteSpace(cuvidDecoder) &&
@@ -224,8 +225,10 @@ public sealed class ConvertVideoAction : IFrameShiftAction
             args.AddRange(["-vf", "scale_cuda=format=yuv420p"]);
         }
 
-        if (needsPadding)
-            args.AddRange(["-vf", ConversionActionHelper.EvenDimensionPad]);
+        var filters = new List<string>();
+        if (deinterlace) filters.Add(ConversionActionHelper.Deinterlace);
+        if (needsPadding) filters.Add(ConversionActionHelper.EvenDimensionPad);
+        if (filters.Count != 0) args.AddRange(["-vf", string.Join(',', filters)]);
 
         args.Add("-c:v");
         args.Add(plan.VideoCodec);
