@@ -24,6 +24,8 @@ public static class ModelLocator
     public static bool ModelExists(BackgroundRemovalModelDefinition def)
     {
         TryMigrateLegacyLayout(def);
+        if (def.UsesBriaDiffusion)
+            return BriaDiffusionEngine.IsInstallationPresent(GetModelDirectory(def), def.FileName);
         return File.Exists(GetModelPath(def));
     }
 

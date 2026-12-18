@@ -63,6 +63,7 @@ internal static class ExplorerMenuLanguage
             [@"FrameShiftAI\shell\remove_background_high_resolution_general"] = "ExplorerMenu_remove_background_high_resolution_general",
             [@"FrameShiftAI\shell\remove_background_bria_balanced"] = "ExplorerMenu_remove_background_bria_balanced",
             [@"FrameShiftAI\shell\remove_background_bria_high_quality"] = "ExplorerMenu_remove_background_bria_high_quality",
+            [@"FrameShiftAI\shell\remove_background_bria_3"] = "ExplorerMenu_remove_background_bria_3",
             [@"FrameShiftAI\shell\remove_noise"] = "ExplorerMenu_remove_noise",
             [@"FrameShiftAI\shell\remove_noise_video"] = "ExplorerMenu_remove_noise_video",
             [@"FrameShiftAI\shell\separate_audio"] = "ExplorerMenu_separate_audio",

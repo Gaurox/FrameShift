@@ -310,6 +310,8 @@ public sealed class ReleaseScriptTests
             CopyRepositoryFile("src\\FrameShift\\Tools\\ffmpeg\\ffmpeg.exe");
             CopyRepositoryFile("src\\FrameShift\\Tools\\ffmpeg\\ffprobe.exe");
             CopyRepositoryFile("src\\FrameShift\\Tools\\ffmpeg\\ffmpeg-tools.zip");
+            CopyRepositoryFile("src\\FrameShift\\Workers\\Bria3\\INSTALL.txt");
+            CopyRepositoryFile("src\\FrameShift\\Workers\\Bria3\\remove_background.py");
             WriteFile("src\\FrameShift.SubtitlesWorker\\FrameShift.SubtitlesWorker.csproj", "<Project />");
             WriteFile("tests\\FrameShift.Tests\\FrameShift.Tests.csproj", "<Project />");
             WriteFile("tests/FrameShift.LocalizationTool.Tests/FrameShift.LocalizationTool.Tests.csproj", "<Project />");
@@ -396,8 +398,10 @@ public sealed class ReleaseScriptTests
                 "if /I \"%FRAMESHIFT_RELEASE_TEST_FAIL_STEP%\"==\"publish\" exit /b 32",
                 "mkdir \"%FRAMESHIFT_RELEASE_TEST_PUBLISH_DIR%\\Tools\\ffmpeg\" 2>nul",
                 "mkdir \"%FRAMESHIFT_RELEASE_TEST_PUBLISH_DIR%\\Workers\\CreateSubtitlesWorker\" 2>nul",
+                "mkdir \"%FRAMESHIFT_RELEASE_TEST_PUBLISH_DIR%\\Workers\\Bria3\" 2>nul",
                 "mkdir \"%FRAMESHIFT_RELEASE_TEST_PUBLISH_DIR%\\licenses\\subtitles-worker-native\" 2>nul",
                 "type nul > \"%FRAMESHIFT_RELEASE_TEST_PUBLISH_DIR%\\FrameShift.exe\"",
+                "copy /Y \"%FRAMESHIFT_RELEASE_TEST_SOURCE_DIR%\\Workers\\Bria3\\*\" \"%FRAMESHIFT_RELEASE_TEST_PUBLISH_DIR%\\Workers\\Bria3\\\" >nul",
                 "copy /Y \"%FRAMESHIFT_RELEASE_TEST_SOURCE_DIR%\\Tools\\ffmpeg\\ffmpeg.exe\" \"%FRAMESHIFT_RELEASE_TEST_PUBLISH_DIR%\\Tools\\ffmpeg\\ffmpeg.exe\" >nul",
                 "copy /Y \"%FRAMESHIFT_RELEASE_TEST_SOURCE_DIR%\\Tools\\ffmpeg\\ffprobe.exe\" \"%FRAMESHIFT_RELEASE_TEST_PUBLISH_DIR%\\Tools\\ffmpeg\\ffprobe.exe\" >nul",
                 "copy /Y \"%FRAMESHIFT_RELEASE_TEST_ROOT%\\LICENSE\" \"%FRAMESHIFT_RELEASE_TEST_PUBLISH_DIR%\\licenses\\LICENSE\" >nul",

@@ -6057,4 +6057,16 @@ Los archivos WAV se crean junto al origen, con nombres únicos.</value>
   <data name="ExplorerMenu_balance_volume" xml:space="preserve"><value>Equilibrar volumen</value></data>
 <data name="Settings_ModelSaveFailed" xml:space="preserve"><value>No se pudo guardar la carpeta de modelos.</value></data>
 <data name="Image_AnimatedInputUnsupported" xml:space="preserve"><value>Esta acción requiere una imagen fija. La imagen seleccionada es animada.</value></data>
+  <data name="ExplorerMenu_remove_background_bria_3" xml:space="preserve"><value>Quitar fondo con BRIA 3.0 (32 GB de VRAM o más)</value></data>
+  <data name="Bria3_License" xml:space="preserve"><value>BRIA RMBG 3.0 — CC BY-NC 4.0. Pesos instalados manualmente para uso no comercial.</value></data>
+  <data name="Bria3_MissingInstallation" xml:space="preserve"><value>BRIA 3.0 requiere modelos instalados manualmente y un entorno Python compatible con CUDA en {0}.</value></data>
+  <data name="Bria3_ModelFolder" xml:space="preserve"><value>Carpeta de instalación: {0}</value></data>
+  <data name="Bria3_OpenSetupGuide" xml:space="preserve"><value>Guía de instalación</value></data>
+  <data name="Bria3_SetupInstructions" xml:space="preserve"><value>Consulta la guía de instalación para obtener BRIA RMBG 3.0 y Fibo 2.0 Edit Turbo desde sus páginas oficiales e instalar Python con CUDA. BRIA recomienda una GPU NVIDIA con al menos 32 GB de VRAM. El modelo está disponible para uso no comercial bajo CC BY-NC 4.0.</value></data>
+  <data name="Bria3_SetupIncomplete" xml:space="preserve"><value>La instalación está incompleta. Comprueba las carpetas de los modelos y el entorno Python siguiendo la guía de instalación.</value></data>
+  <data name="Bria3_Loading" xml:space="preserve"><value>Cargando BRIA 3.0 con CUDA…</value></data>
+  <data name="Bria3_Inference" xml:space="preserve"><value>Generando la máscara alfa con BRIA 3.0…</value></data>
+  <data name="Bria3_WorkerMissing" xml:space="preserve"><value>No se encuentra el componente de procesamiento de BRIA 3.0 o la guía de instalación. Reinstala FrameShift.</value></data>
+  <data name="Bria3_CudaRequired" xml:space="preserve"><value>BRIA 3.0 requiere una GPU NVIDIA compatible con CUDA y BF16, así como una instalación de PyTorch con CUDA.</value></data>
+  <data name="Bria3_WorkerFailed" xml:space="preserve"><value>BRIA 3.0 no pudo procesar la imagen. Comprueba la instalación de los modelos y la memoria disponible de la GPU. Consulta el registro de diagnóstico para más detalles.</value></data>
 </root>

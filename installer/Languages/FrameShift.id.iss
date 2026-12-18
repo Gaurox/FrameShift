@@ -143,3 +143,5 @@ id.Text_fa5e8be522=Ubah kecepatan audio
 id.Text_fd8c11b3f1=Hapus objek
 id.Text_fdc1b44321=Konversi video
 id.Text_ff9523a8db=Lanjutkan untuk memasang ulang versi saat ini.
+id.Bria3Menu=Hapus latar belakang dengan BRIA 3.0 (VRAM 32 GB atau lebih)
+id.Bria3Component=BRIA 3.0 (VRAM 32 GB atau lebih, instalasi manual)

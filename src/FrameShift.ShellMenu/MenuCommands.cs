@@ -72,6 +72,7 @@ internal static class MenuCommands
         new("interpolate_video_rife", "interpolate-video-rife", Maximum: 1, Ai: true),
         new("remove_background_bria_balanced", "remove-background", Family: MediaFamily.Image, Ai: true, Model: "bria-balanced"),
         new("remove_background_bria_high_quality", "remove-background", Family: MediaFamily.Image, Ai: true, Model: "bria-high-quality"),
+        new("remove_background_bria_3", "remove-background", Family: MediaFamily.Image, Ai: true, Model: "bria-3"),
         new("remove_background_fast", "remove-background", Family: MediaFamily.Image, Ai: true, Model: "fast"),
         new("remove_background_high_resolution", "remove-background", Family: MediaFamily.Image, Ai: true, Model: "high-resolution"),
         new("remove_background_high_resolution_general", "remove-background", Family: MediaFamily.Image, Ai: true, Model: "high-resolution-general"),

@@ -11,10 +11,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>Assets\Icons\app\app.ico</ApplicationIcon>
-    <Version>1.24.1</Version>
-    <AssemblyVersion>1.24.1.0</AssemblyVersion>
-    <FileVersion>1.24.1.0</FileVersion>
-    <InformationalVersion>1.24.1</InformationalVersion>
+    <Version>1.25.1</Version>
+    <AssemblyVersion>1.25.1.0</AssemblyVersion>
+    <FileVersion>1.25.1.0</FileVersion>
+    <InformationalVersion>1.25.1</InformationalVersion>
     <Product>FrameShift</Product>
     <Company>FrameShift</Company>
     <Description>Windows-first offline multimedia processing utility.</Description>
@@ -61,6 +61,10 @@
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
 
+    <Content Include="Workers\Bria3\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
     <Content Include="Tools\ffmpeg\ffmpeg.exe;Tools\ffmpeg\ffprobe.exe">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>

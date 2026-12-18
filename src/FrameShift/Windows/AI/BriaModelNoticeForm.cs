@@ -16,16 +16,13 @@ public enum BriaModelStatus
     Valid
 }
 
-// Shown when a user-supplied BRIA RMBG-2.0 model is missing or does not match the
-// expected official file. FrameShift never downloads BRIA models, so this dialog only
-// guides the user to the official BRIA page and the local folder where the file must be
-// placed. "Re-check" re-runs verification: if the file is now valid the dialog proceeds
-// to the action; otherwise it stays open and reports the current status. On a checksum
-// mismatch (strict pin, warn-only fallback) the user may also run the file anyway.
+// Guides users through manual BRIA setup and resumes the action after a successful re-check.
+// The single-file ONNX variants still allow an explicit override on checksum mismatch.
 public sealed class BriaModelNoticeForm : Form
 {
     private readonly string _infoPageUrl;
     private readonly string _modelFolder;
+    private readonly string? _setupGuidePath;
     private readonly Func<BriaModelStatus> _recheck;
 
     private readonly Label _messageLabel;
@@ -49,11 +46,13 @@ public sealed class BriaModelNoticeForm : Form
         string infoPageUrl,
         string approxSizeText,
         BriaModelStatus initialStatus,
-        Func<BriaModelStatus> recheck)
+        Func<BriaModelStatus> recheck,
+        string? setupGuidePath = null)
     {
         _infoPageUrl = infoPageUrl;
         _modelFolder = modelFolder;
         _recheck = recheck;
+        _setupGuidePath = setupGuidePath;
         _status = initialStatus;
 
         SuspendLayout();
@@ -64,13 +63,21 @@ public sealed class BriaModelNoticeForm : Form
         _messageLabel = FrameShiftUiFactory.CreateWrappingLabel("");
         var instructions = FrameShiftUiFactory.CreateSection(L.Get("BriaModelNoticeForm_Model_installation_8b4f84a9"), FrameShiftUiFactory.CreateVerticalStack(
             _messageLabel,
-            FrameShiftUiFactory.CreateStatusMessage(L.Format("BriaModelNoticeForm_Expected_file_0_approx_1_Target_fold_7abadf24",expectedFileName,approxSizeText,modelFolder))));
+            FrameShiftUiFactory.CreateStatusMessage(setupGuidePath is null
+                ? L.Format("BriaModelNoticeForm_Expected_file_0_approx_1_Target_fold_7abadf24",expectedFileName,approxSizeText,modelFolder)
+                : L.Format("Bria3_ModelFolder", modelFolder))));
         _statusLabel = FrameShiftUiFactory.CreateWrappingLabel("");
         _openPageButton = FrameShiftUiFactory.CreateMeasuredActionButton(L.Get("BriaModelNoticeForm_Open_BRIA_page_b2343cc8"), false);
         _openPageButton.Click += OnOpenPageClick;
         _openFolderButton = FrameShiftUiFactory.CreateMeasuredActionButton(L.Get("BriaModelNoticeForm_Open_folder_20cc8e52"), false);
         _openFolderButton.Click += OnOpenFolderClick;
         var links = FrameShiftUiFactory.CreateChoiceRow(_openPageButton, _openFolderButton);
+        if (setupGuidePath is not null)
+        {
+            var setupGuideButton = FrameShiftUiFactory.CreateMeasuredActionButton(L.Get("Bria3_OpenSetupGuide"), false);
+            setupGuideButton.Click += (_, _) => OpenSetupGuide(setupGuidePath);
+            links.Controls.Add(setupGuideButton);
+        }
         _recheckButton = FrameShiftUiFactory.CreateMeasuredActionButton(L.Get("BriaModelNoticeForm_Re_check_1717551f"), true);
         _recheckButton.Click += OnRecheckClick;
         _useAnywayButton = FrameShiftUiFactory.CreateMeasuredActionButton(L.Get("BriaModelNoticeForm_Use_anyway_41651793"), false);
@@ -98,7 +105,9 @@ public sealed class BriaModelNoticeForm : Form
     {
         _status = status;
 
-        _messageLabel.Text = status == BriaModelStatus.Mismatch
+        _messageLabel.Text = _setupGuidePath is not null
+            ? L.Get("Bria3_SetupInstructions")
+            : status == BriaModelStatus.Mismatch
             ? L.Get("BriaModelNoticeForm_The_installed_file_does_not_match_th_02d9b1d8") +
               L.Get("BriaModelNoticeForm_means_the_wrong_file_the_wrong_varia_6ddb6cc2") +
               L.Get("BriaModelNoticeForm_Replace_it_from_BRIA_s_official_Hugg_00e5d3db") +
@@ -142,9 +151,24 @@ public sealed class BriaModelNoticeForm : Form
 
         ApplyStatus(result);
         _statusLabel.ForeColor = FrameShiftTheme.TextSecondary;
-        _statusLabel.Text = result == BriaModelStatus.Mismatch
+        _statusLabel.Text = _setupGuidePath is not null
+            ? L.Get("Bria3_SetupIncomplete")
+            : result == BriaModelStatus.Mismatch
             ? L.Get("BriaModelNoticeForm_A_file_was_found_but_it_does_not_mat_1238fd3f")
             : L.Get("BriaModelNoticeForm_The_model_is_still_not_present_in_th_0a3c5b69");
+    }
+
+    private void OpenSetupGuide(string path)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            AppLogger.LogStatic($"BriaModelNoticeForm: failed to open setup guide. {ex.Message}");
+            _statusLabel.Text = L.Get("Bria3_WorkerMissing");
+        }
     }
 
     private void OnOpenPageClick(object? sender, EventArgs e)

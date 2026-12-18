@@ -82,9 +82,8 @@ internal static partial class Program
         return modelReady;
     }
 
-    // BRIA RMBG-2.0 models are user-supplied. FrameShift never downloads them: it only
-    // verifies the file the user placed in the model folder and, when missing or invalid,
-    // points to the official BRIA page (strict SHA256 pin, warn-only fallback on mismatch).
+    // BRIA weights are user-supplied. Check the installed diffusion layout for 3.0
+    // or the official ONNX checksum for 2.0.
     private static bool EnsureBriaManualModelReady(
         RemoveBackground.BackgroundRemovalModelDefinition model,
         AppLogger logger)
@@ -105,6 +104,11 @@ internal static partial class Program
 
         FrameShift.Windows.AI.BriaModelStatus CheckStatus()
         {
+            if (model.UsesBriaDiffusion)
+                return RemoveBackground.ModelLocator.ModelExists(model)
+                    ? BriaModelStatus.Valid
+                    : BriaModelStatus.Missing;
+
             if (!File.Exists(modelPath))
             {
                 return FrameShift.Windows.AI.BriaModelStatus.Missing;
@@ -118,7 +122,7 @@ internal static partial class Program
         var status = CheckStatus();
         if (status == FrameShift.Windows.AI.BriaModelStatus.Valid)
         {
-            logger.Log($"Program: BRIA model present and verified. modelId={model.Id}.");
+            logger.Log($"Program: BRIA preflight passed. modelId={model.Id}.");
             return true;
         }
 
@@ -129,7 +133,8 @@ internal static partial class Program
             infoPageUrl,
             $"~{approxMb} MB",
             status,
-            CheckStatus);
+            CheckStatus,
+            model.UsesBriaDiffusion ? RemoveBackground.BriaDiffusionEngine.SetupGuidePath : null);
         var dialogResult = notice.ShowDialog();
         var proceed = dialogResult == DialogResult.OK && notice.Proceed;
         logger.Log($"Program: BRIA notice dialog completed. proceed={proceed}, modelId={model.Id}.");

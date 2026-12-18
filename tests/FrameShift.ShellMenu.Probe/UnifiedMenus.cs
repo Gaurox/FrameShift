@@ -38,7 +38,7 @@ internal static unsafe partial class Program
         new("create_subtitles_video", "create_subtitles_video", "create-subtitles-video", Videos, Ai: true),
         new("extract_text", "extract_text", "extract-text", [.. Images, ".pdf"], Ai: true),
         new("interpolate_video_rife", "interpolate_video_rife", "interpolate-video-rife", Videos, Ai: true, Single: true),
-        .. new[] { "bria-balanced", "bria-high-quality", "fast", "high-resolution", "high-resolution-general" }
+        .. new[] { "bria-3", "bria-balanced", "bria-high-quality", "fast", "high-resolution", "high-resolution-general" }
             .Select(model => new ExpectedCommand("remove_background_" + model.Replace('-', '_'),
                 "remove_background_" + model.Replace('-', '_'), "remove-background", Images, Ai: true, Model: model)),
         new("remove_noise", "remove_noise", "remove-noise", [".wav", ".flac", ".mp3", ".ogg", ".m4a"], Ai: true),
@@ -114,15 +114,16 @@ internal static unsafe partial class Program
                 Require(LastLaunch().SequenceEqual(expected), "Wrong launch for " + command.Verb);
             }
         });
+        var imageCommands = UnifiedCommands.Where(command => command.Extensions.Contains(".png")).ToArray();
         Run("AI-only/classic-only/core-only components and old video schema are respected", () =>
         {
             PopulateUnified("en"); Initialize(FixtureFiles(".png", 1));
             _root.DeleteSubKeyTree(@".png\shell\FrameShift", false);
-            WithMenu(menu => Require(Query(menu, 0, 100, 199) == 8 && NativeMenu.GetMenuItemCount(menu) == 1
+            WithMenu(menu => Require(Query(menu, 0, 100, 199) == imageCommands.Count(command => command.Ai) && NativeMenu.GetMenuItemCount(menu) == 1
                 && NativeMenu.Read(menu, 0).Caption == "FrameShift AI", "AI-only selection lost."));
             PopulateUnified("en");
             _root.DeleteSubKeyTree(@".png\shell\FrameShiftAI", false);
-            WithMenu(menu => Require(Query(menu, 0, 100, 199) == 8 && NativeMenu.GetMenuItemCount(menu) == 1
+            WithMenu(menu => Require(Query(menu, 0, 100, 199) == imageCommands.Count(command => !command.Ai) && NativeMenu.GetMenuItemCount(menu) == 1
                 && NativeMenu.Read(menu, 0).Caption == "FrameShift", "Classic-only selection lost."));
             _root.DeleteSubKeyTree(".png", false);
             WithMenu(menu => Require(Query(menu, 0, 100, 199) == 0 && NativeMenu.GetMenuItemCount(menu) == 0, "Core-only menu appeared."));
@@ -132,12 +133,12 @@ internal static unsafe partial class Program
         Run("Both roots reject exhausted IDs and repeated lifetimes keep USER/GDI bounded", () =>
         {
             PopulateUnified("en"); Initialize(FixtureFiles(".png", 1));
-            WithMenu(menu => Require(Query(menu, 0, 100, 114) == ComAbi.InsufficientBuffer
+            WithMenu(menu => Require(Query(menu, 0, 100, (uint)(100 + imageCommands.Length - 2)) == ComAbi.InsufficientBuffer
                 && NativeMenu.GetMenuItemCount(menu) == 0, "Partial root pair after ID exhaustion."));
             WithMenu(menu => Check(Query(menu, 0, 100, 199)));
             var process = NativeMenu.GetCurrentProcess();
             var user = NativeMenu.GetGuiResources(process, 1); var gdi = NativeMenu.GetGuiResources(process, 0);
-            for (var index = 0; index < 200; index++) WithMenu(menu => Require(Query(menu, 0, 100, 199) == 16, "Repeated unified menu failed."));
+            for (var index = 0; index < 200; index++) WithMenu(menu => Require(Query(menu, 0, 100, 199) == imageCommands.Length, "Repeated unified menu failed."));
             for (var index = 0; index < 100; index++) Require(Query(-1, 0, 100, 199) < 0, "Invalid parent accepted.");
             Require(NativeMenu.GetGuiResources(process, 1) == user && NativeMenu.GetGuiResources(process, 0) == gdi, "Unified menu leaked USER/GDI objects.");
         });

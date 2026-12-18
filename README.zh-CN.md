@@ -18,7 +18,7 @@ FrameShift 是面向 Windows 10 / 11（x64）的本地媒体工具，使用 C#�
 
 **[下载当前公开发行版](https://github.com/Gaurox/FrameShift/releases/latest)**。
 
-当前公开版本为 **[1.24.0](https://github.com/Gaurox/FrameShift/releases/tag/v1.24.0)**，支持英文、简体中文、西班牙文、巴西葡萄牙文、俄文、法文、日文和印尼文。安装包为自包含的 `win-x64` 程序，最终用户无须单独安装 .NET。
+当前公开版本为 **[1.25.1](https://github.com/Gaurox/FrameShift/releases/tag/v1.25.1)**，支持英文、简体中文、西班牙文、巴西葡萄牙文、俄文、法文、日文和印尼文。安装包为自包含的 `win-x64` 程序，最终用户无须单独安装 .NET。
 
 **1.24.0** 已公开发布，安装包已由项目维护者验收。本说明中的新功能和八种语言对应这一版本：新增主要用于观看视频的**均衡音量**，加入法语、日语和印尼语，提供更便于参与的 CSV 翻译流程，并修复更新安装时所选语言未应用到程序窗口的问题。详见 [1.24.0 版本说明](docs/RELEASE_NOTES_1.24.0.md)和[验收记录](docs/RELEASE_QUALIFICATION_1.24.0.md)。
 

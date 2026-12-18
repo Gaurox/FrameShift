@@ -6057,4 +6057,16 @@
   <data name="ExplorerMenu_balance_volume" xml:space="preserve"><value>均衡音量</value></data>
 <data name="Settings_ModelSaveFailed" xml:space="preserve"><value>无法保存模型文件夹。</value></data>
 <data name="Image_AnimatedInputUnsupported" xml:space="preserve"><value>此操作需要静态图像。所选图像为动画。</value></data>
+  <data name="ExplorerMenu_remove_background_bria_3" xml:space="preserve"><value>BRIA 3.0 移除背景（32 GB 及以上显存）</value></data>
+  <data name="Bria3_License" xml:space="preserve"><value>BRIA RMBG 3.0 — CC BY-NC 4.0。需手动安装模型权重，仅供非商业用途。</value></data>
+  <data name="Bria3_MissingInstallation" xml:space="preserve"><value>BRIA 3.0 需要在 {0} 中手动安装模型以及支持 CUDA 的 Python 环境。</value></data>
+  <data name="Bria3_ModelFolder" xml:space="preserve"><value>安装文件夹：{0}</value></data>
+  <data name="Bria3_OpenSetupGuide" xml:space="preserve"><value>安装指南</value></data>
+  <data name="Bria3_SetupInstructions" xml:space="preserve"><value>请参阅安装指南，从官方页面获取 BRIA RMBG 3.0 和 Fibo 2.0 Edit Turbo，并安装支持 CUDA 的 Python 环境。BRIA 建议使用至少配备 32 GB 显存的 NVIDIA GPU。该模型遵循 CC BY-NC 4.0 许可，可用于非商业用途。</value></data>
+  <data name="Bria3_SetupIncomplete" xml:space="preserve"><value>安装尚未完成。请根据安装指南检查模型文件夹和 Python 环境。</value></data>
+  <data name="Bria3_Loading" xml:space="preserve"><value>正在通过 CUDA 加载 BRIA 3.0…</value></data>
+  <data name="Bria3_Inference" xml:space="preserve"><value>正在使用 BRIA 3.0 生成 Alpha 蒙版…</value></data>
+  <data name="Bria3_WorkerMissing" xml:space="preserve"><value>缺少 BRIA 3.0 处理组件或安装指南。请重新安装 FrameShift。</value></data>
+  <data name="Bria3_CudaRequired" xml:space="preserve"><value>BRIA 3.0 需要支持 CUDA 和 BF16 的 NVIDIA GPU，以及支持 CUDA 的 PyTorch 安装。</value></data>
+  <data name="Bria3_WorkerFailed" xml:space="preserve"><value>BRIA 3.0 无法处理图像。请检查模型安装情况和可用显存。详情请查看诊断日志。</value></data>
 </root>

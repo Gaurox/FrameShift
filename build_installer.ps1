@@ -289,6 +289,8 @@ function Assert-PublishPayload {
     )
 
     $requiredPayloadFiles = @(
+        'Workers\Bria3\INSTALL.txt',
+        'Workers\Bria3\remove_background.py',
         'FrameShift.exe',
         'PDFiumCore.dll',
         'pdfium.dll',

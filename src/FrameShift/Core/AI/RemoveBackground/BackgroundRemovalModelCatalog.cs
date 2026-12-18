@@ -75,7 +75,21 @@ internal static class BackgroundRemovalModelCatalog
             ManualOnly: true,
             InfoPageUrl: "https://huggingface.co/briaai/RMBG-2.0/tree/main",
             ModeLabel: L.Get("BackgroundRemovalModelCatalog_BRIA_High_Quality_e039058e"),
-            OutputIsAlpha: true)
+            OutputIsAlpha: true),
+        new(
+            "bria-3",
+            L.Get("ExplorerMenu_remove_background_bria_3"),
+            @"RemoveBackground\Bria3",
+            "RMBG-3.0",
+            "",
+            "",
+            0,
+            L.Get("Bria3_License"),
+            0,
+            ManualOnly: true,
+            InfoPageUrl: "https://huggingface.co/briaai/RMBG-3.0",
+            ModeLabel: "BRIA 3.0",
+            UsesBriaDiffusion: true)
     ];
 
     public static IReadOnlyList<BackgroundRemovalModelDefinition> GetAll() => s_models;

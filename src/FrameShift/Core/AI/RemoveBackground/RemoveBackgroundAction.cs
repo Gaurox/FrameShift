@@ -55,10 +55,14 @@ internal sealed class RemoveBackgroundAction : IFrameShiftAction, IDisposable
             var notFoundMessage = model.ManualOnly
                 ? L.Format("RemoveBackgroundAction_BRIA_model_not_installed_Place_0_in__5df494e1",model.FileName,ModelLocator.GetModelDirectory(model),model.InfoPageUrl)
                 : L.Get("RemoveBackgroundAction_AI_model_not_found_Run_FrameShift_ex_799b5c88");
-            return new ActionExecutionResult(false, notFoundMessage);
+            return new ActionExecutionResult(false, model.UsesBriaDiffusion
+                ? L.Format("Bria3_MissingInstallation", ModelLocator.GetModelDirectory(model))
+                : notFoundMessage);
         }
 
-        request.ProgressReporter?.ReportState("processing", L.Get("RemoveBackgroundAction_Loading_ONNX_model_559af544"));
+        request.ProgressReporter?.ReportState("processing", L.Get(model.UsesBriaDiffusion
+            ? "Bria3_Loading"
+            : "RemoveBackgroundAction_Loading_ONNX_model_559af544"));
 
         using var itemCancellationSource = new CancellationTokenSource();
         using var linkedCancellationSource = CancellationTokenSource.CreateLinkedTokenSource(
@@ -74,18 +78,24 @@ internal sealed class RemoveBackgroundAction : IFrameShiftAction, IDisposable
 
         try
         {
-            if (_engine is null || !string.Equals(_engineModelId, model.Id, StringComparison.OrdinalIgnoreCase))
+            if (!model.UsesBriaDiffusion &&
+                (_engine is null || !string.Equals(_engineModelId, model.Id, StringComparison.OrdinalIgnoreCase)))
             {
                 _engine?.Dispose();
                 _engine = new BackgroundRemovalEngine(model);
                 _engineModelId = model.Id;
             }
 
+            var onnxEngine = _engine;
+            IBackgroundRemovalEngine engine = model.UsesBriaDiffusion
+                ? new BriaDiffusionEngine(model, request.Logger)
+                : onnxEngine!;
             var progress = new Progress<InferenceProgress>(p =>
             {
                 var modeLabel = GetModeLabel(model);
-                var currentAction = _engine.Provider is "DirectML" or "CPU"
-                    ? L.Format("RemoveBackgroundAction_Remove_Background_0_1_45bf95b5",modeLabel,_engine.Provider)
+                var provider = model.UsesBriaDiffusion ? "CUDA" : onnxEngine!.Provider;
+                var currentAction = provider is "DirectML" or "CPU" or "CUDA"
+                    ? L.Format("RemoveBackgroundAction_Remove_Background_0_1_45bf95b5",modeLabel,provider)
                     : L.Format("RemoveBackgroundAction_Remove_Background_0_fb12371a",modeLabel);
                 request.ProgressReporter?.ReportProgress(
                     p.Percent * 10,
@@ -94,7 +104,7 @@ internal sealed class RemoveBackgroundAction : IFrameShiftAction, IDisposable
                     p.Status);
             });
 
-            var outputPath = await _engine.RemoveBackgroundAsync(
+            var outputPath = await engine.RemoveBackgroundAsync(
                 request.InputPath,
                 progress,
                 linkedCancellationSource.Token).ConfigureAwait(false);

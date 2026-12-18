@@ -21,4 +21,5 @@ public sealed record BackgroundRemovalModelDefinition(
     // graph, e.g. the BRIA RMBG-2.0 transformers.js export whose output is named "alphas")
     // and must NOT be passed through sigmoid again. When false (BiRefNet upstream weights),
     // the output is raw logits and the engine applies sigmoid.
-    bool OutputIsAlpha = false);
+    bool OutputIsAlpha = false,
+    bool UsesBriaDiffusion = false);

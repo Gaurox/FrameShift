@@ -65,6 +65,7 @@ Name: "ai\remove_background\high_resolution"; Description: "{cm:Text_5470dd0c9a}
 Name: "ai\remove_background\high_resolution_general"; Description: "{cm:Text_bc2498e36c}"; Types: custom
 Name: "ai\remove_background\bria_balanced"; Description: "{cm:Text_4608c5ee1e}"; Types: custom
 Name: "ai\remove_background\bria_high_quality"; Description: "{cm:Text_69e1fb5aac}"; Types: custom
+Name: "ai\remove_background\bria_3"; Description: "{cm:Bria3Component}"; Types: custom
 Name: "ai\remove_noise"; Description: "{cm:Text_9bc1f7c1e3}"; Types: complete custom
 Name: "ai\remove_noise_video"; Description: "{cm:Text_125fce9bb3}"; Types: complete custom
 Name: "ai\separate_audio"; Description: "{cm:Text_3d51c42051}"; Types: complete custom
@@ -1113,6 +1114,16 @@ begin
       CustomMessage('Text_d7650ed9b4'),
       'remove-background',
       ' --rmbg-model bria-high-quality');
+  end;
+
+  if WizardIsComponentSelected('ai\remove_background\bria_3') then
+  begin
+    ApplyAIActionMenuList(
+      ImageExtensions,
+      'remove_background_bria_3',
+      CustomMessage('Bria3Menu'),
+      'remove-background',
+      ' --rmbg-model bria-3');
   end;
 
   if WizardIsComponentSelected('ai\remove_noise') then

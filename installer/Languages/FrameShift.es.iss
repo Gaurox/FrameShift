@@ -143,3 +143,5 @@ spanish.Text_219946869b=¿También desea quitar los modelos de IA descargados cr
 spanish.Text_6628d02a16=FrameShift solo eliminará las carpetas de modelos marcadas que haya creado. Se conservarán la carpeta raíz de modelos y los demás archivos.
 spanish.Text_adcadd0004=Ubicación:{#InstallerSpace}
 spanish.Text_1aa09e20ca=¿También desea eliminar los registros de diagnóstico?
+spanish.Bria3Menu=Quitar fondo con BRIA 3.0 (32 GB de VRAM o más)
+spanish.Bria3Component=BRIA 3.0 (32 GB de VRAM o más, instalación manual)

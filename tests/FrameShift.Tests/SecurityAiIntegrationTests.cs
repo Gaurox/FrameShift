@@ -152,7 +152,7 @@ public sealed class SecurityAiIntegrationTests(ITestOutputHelper log) : IDisposa
     [LocalModelFact("rife/rife_v426_x2.onnx")]
     public async Task RealRawVideoRifePublishesWithoutReplacement()
     {
-        var (input, runner, tools, probe) = await CreateVideo();
+        var (input, runner, tools, probe) = await CreateVideo(tagColor: true);
         var desired = Path.Combine(_root, "été_rife.mp4");
         File.WriteAllText(desired, "foreign");
         using (var output = OutputOperation.ForFile(desired))
@@ -166,21 +166,29 @@ public sealed class SecurityAiIntegrationTests(ITestOutputHelper log) : IDisposa
             Assert.Equal(2, result.SourceFrameCount);
             Assert.Equal(3, result.OutputFrameCount);
             var saved = output.Publish(CancellationToken.None);
-            Assert.NotNull((await new FfprobeRunner(new AppLogger()).TryProbeMediaAsync(
-                tools.ResolveFfprobePath(), saved, CancellationToken.None)).Probe);
+            var actual = (await new FfprobeRunner(new AppLogger()).TryProbeMediaAsync(
+                tools.ResolveFfprobePath(), saved, CancellationToken.None)).Probe;
+            Assert.NotNull(actual);
+            Assert.Equal("bt709", actual.VideoColorSpace);
+            Assert.Equal("bt709", actual.VideoColorPrimaries);
+            Assert.Equal("iec61966-2-1", actual.VideoColorTransfer);
+            Assert.Equal("tv", actual.VideoColorRange);
         }
         Assert.Equal("foreign", File.ReadAllText(desired));
         Assert.Empty(Directory.GetDirectories(_root, ".frameshift-*"));
     }
 
-    private async Task<(string Input, FfmpegRunner Runner, ToolLocator Tools, MediaProbeResult Probe)> CreateVideo()
+    private async Task<(string Input, FfmpegRunner Runner, ToolLocator Tools, MediaProbeResult Probe)> CreateVideo(bool tagColor = false)
     {
         Directory.CreateDirectory(_root);
         var input = Path.Combine(_root, "été.mp4");
         var runner = new FfmpegRunner(new AppLogger());
         var tools = new ToolLocator();
-        var result = await runner.RunCaptureAsync(tools.ResolveFfmpegPath(),
-            ["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=blue:s=32x32:r=2:d=1", "-c:v", "libx264", input], CancellationToken.None);
+        var args = new List<string> { "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=blue:s=32x32:r=2:d=1" };
+        if (tagColor)
+            args.AddRange(["-vf", "setparams=colorspace=bt709:color_primaries=bt709:color_trc=iec61966-2-1:range=tv"]);
+        args.AddRange(["-c:v", "libx264", input]);
+        var result = await runner.RunCaptureAsync(tools.ResolveFfmpegPath(), args, CancellationToken.None);
         Assert.True(result.Success, result.StandardError);
         var probe = await new FfprobeRunner(new AppLogger()).TryProbeMediaAsync(tools.ResolveFfprobePath(), input, CancellationToken.None);
         Assert.NotNull(probe.Probe);

@@ -245,7 +245,8 @@ public sealed class UiEditorTests
             await Generate("-f", "lavfi", "-i", "testsrc2=s=320x180:r=15:d=2", "-c:v", "libx264", video);
             await Generate("-f", "lavfi", "-i", "sine=frequency=880:sample_rate=22050:d=2", audio);
             using (var bitmap = new Bitmap(180, 320)) bitmap.Save(image);
-            await Generate("-i", image, "-frames:v", "1", webp);
+            // FFmpeg defaults to the animated WebP encoder; this fixture represents a still image.
+            await Generate("-i", image, "-frames:v", "1", "-c:v", "libwebp", webp);
             await File.WriteAllTextAsync(subtitle, "1\r\n00:00:00,000 --> 00:00:01,900\r\nEssai été\r\n\r\n");
             var probe = (await probeRunner.TryProbeMediaAsync(ffprobe, video, CancellationToken.None)).Probe!;
             Assert.NotNull(probe);

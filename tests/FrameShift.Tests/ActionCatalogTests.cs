@@ -71,13 +71,13 @@ public sealed class ActionCatalogTests
     }
 
     [Fact]
-    public void RemoveBackground_HasFiveVariants_WithModelFlags()
+    public void RemoveBackground_HasSixVariants_WithModelFlags()
     {
         var variants = ActionCatalog.Entries
             .Where(entry => string.Equals(entry.ActionId, "remove-background", StringComparison.OrdinalIgnoreCase))
             .ToArray();
 
-        Assert.Equal(5, variants.Length);
+        Assert.Equal(6, variants.Length);
 
         foreach (var variant in variants)
         {
@@ -91,7 +91,7 @@ public sealed class ActionCatalogTests
         var modelIds = variants.Select(variant => variant.ExtraCliArgs[1]).ToArray();
         Assert.Equal(modelIds.Length, modelIds.Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.Equal(
-            new[] { "fast", "high-resolution", "high-resolution-general", "bria-balanced", "bria-high-quality" }
+            new[] { "fast", "high-resolution", "high-resolution-general", "bria-balanced", "bria-high-quality", "bria-3" }
                 .OrderBy(id => id, StringComparer.Ordinal),
             modelIds.OrderBy(id => id, StringComparer.Ordinal));
     }

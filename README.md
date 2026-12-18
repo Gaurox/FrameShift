@@ -11,7 +11,7 @@ to application windows even when an older preference was saved.
 See the [release notes](docs/RELEASE_NOTES_1.24.0.md) and
 [qualification](docs/RELEASE_QUALIFICATION_1.24.0.md).
 
-**[1.24.0 is available](https://github.com/Gaurox/FrameShift/releases/tag/v1.24.0)**
+**[1.25.1 is available](https://github.com/Gaurox/FrameShift/releases/tag/v1.25.1)**
 with the owner-accepted installer. **1.23.0** introduced **Find Loop** inside Cut
 Video and fixes for hidden actions in the classic Explorer video menu.
 
@@ -58,7 +58,7 @@ into the multilingual application, installer and documentation.
 
 **[→ Download latest release (.exe installer)](https://github.com/gaurox/FrameShift/releases/latest)**
 
-Published version: **[1.24.0](https://github.com/Gaurox/FrameShift/releases/tag/v1.24.0)** · Windows 10 / 11 · self-contained · no extra install required.
+Published version: **[1.25.1](https://github.com/Gaurox/FrameShift/releases/tag/v1.25.1)** · Windows 10 / 11 · self-contained · no extra install required.
 
 The installer includes all eight languages and the features described below.
 

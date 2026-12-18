@@ -143,3 +143,5 @@ fr.Text_fa5e8be522=Modifier la vitesse audio
 fr.Text_fd8c11b3f1=Supprimer un objet
 fr.Text_fdc1b44321=Convertir la vidéo
 fr.Text_ff9523a8db=Continuer pour réinstaller la version actuelle.
+fr.Bria3Menu=Supprimer l’arrière-plan avec BRIA 3.0 (32 Go de VRAM min.)
+fr.Bria3Component=BRIA 3.0 (32 Go de VRAM min., installation manuelle)

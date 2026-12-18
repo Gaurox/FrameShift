@@ -143,3 +143,5 @@ brazilianportuguese.Text_6628d02a16=O FrameShift excluirá apenas as pastas de m
 brazilianportuguese.Text_adcadd0004=Local:{#InstallerSpace}
 brazilianportuguese.Text_1aa09e20ca=Deseja também excluir os logs de diagnóstico?
 brazilianportuguese.LanguageWriteError=Não foi possível salvar o idioma de instalação do FrameShift.
+brazilianportuguese.Bria3Menu=Remover fundo com BRIA 3.0 (32 GB de VRAM ou mais)
+brazilianportuguese.Bria3Component=BRIA 3.0 (32 GB de VRAM ou mais, instalação manual)

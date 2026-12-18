@@ -1,0 +1,64 @@
+FrameShift - BRIA RMBG 3.0
+
+FR  Installation manuelle
+
+Prevoir Python 3.11 ou 3.12 (64 bits), un GPU NVIDIA compatible CUDA et BF16,
+ainsi que 32 Go de VRAM ou plus selon la recommandation de BRIA.
+
+1. Connectez-vous a Hugging Face et acceptez les conditions d'acces aux poids
+   des deux depots officiels. BRIA publie les poids RMBG 3.0 pour usage non
+   commercial avec attribution (CC BY-NC 4.0). Lisez aussi les conditions Fibo.
+
+   https://huggingface.co/briaai/RMBG-3.0
+   https://huggingface.co/briaai/Fibo-2.0-edit-turbo
+
+2. Dans la fenetre FrameShift, cliquez sur "Ouvrir le dossier". Dans ce dossier
+   Bria3, ouvrez PowerShell et executez les commandes ci-dessous.
+
+EN  Manual setup
+
+Use 64-bit Python 3.11 or 3.12, an NVIDIA GPU with CUDA and BF16 support,
+and 32 GB or more VRAM as recommended by BRIA.
+
+1. Sign in to Hugging Face and accept access terms on both official model
+   pages above. BRIA publishes RMBG 3.0 weights under CC BY-NC 4.0. Read the
+   Fibo access terms as well.
+
+2. Click "Open folder" in FrameShift. Open PowerShell in that Bria3 folder
+   and run the following commands.
+
+    py -3.11 -m venv .venv
+    .\.venv\Scripts\python.exe -m pip install --upgrade pip
+    .\.venv\Scripts\python.exe -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+    .\.venv\Scripts\python.exe -m pip install "diffusers==0.42.1" transformers accelerate pillow
+    .\.venv\Scripts\hf.exe auth login
+    .\.venv\Scripts\hf.exe download briaai/RMBG-3.0 --local-dir RMBG-3.0
+    .\.venv\Scripts\hf.exe download briaai/Fibo-2.0-edit-turbo --exclude "transformer/*" --local-dir Fibo-2.0-edit-turbo
+
+FR  Remplacez -3.11 par -3.12 si necessaire. Pour une autre version de CUDA,
+    utilisez le selecteur PyTorch et installez torch et torchvision dans .venv.
+    Cliquez ensuite sur "Revérifier" dans FrameShift.
+
+EN  Replace -3.11 with -3.12 if needed. For another CUDA version, use the
+    PyTorch selector and install torch and torchvision into .venv.
+    Then click "Re-check" in FrameShift.
+
+    https://pytorch.org/get-started/locally/
+
+Expected layout / Arborescence
+
+    Bria3/
+      .venv/Scripts/python.exe
+      RMBG-3.0/transformer/
+      Fibo-2.0-edit-turbo/model_index.json
+      Fibo-2.0-edit-turbo/fonts/
+      Fibo-2.0-edit-turbo/processor/
+      Fibo-2.0-edit-turbo/scheduler/
+      Fibo-2.0-edit-turbo/text_encoder/
+      Fibo-2.0-edit-turbo/vae/
+
+FR  Telechargez tous les composants Fibo hors dossier transformer.
+    FrameShift traite ensuite les images hors ligne.
+
+EN  Download every Fibo component except its transformer directory.
+    FrameShift then processes images offline.

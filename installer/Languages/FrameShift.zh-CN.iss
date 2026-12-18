@@ -143,3 +143,5 @@ chinesesimp.Text_6628d02a16=FrameShift 仅删除自身创建并标记的模型�
 chinesesimp.Text_adcadd0004=位置：
 chinesesimp.Text_1aa09e20ca=是否同时删除诊断日志？
 chinesesimp.LanguageWriteError=无法保存 FrameShift 安装语言。
+chinesesimp.Bria3Menu=BRIA 3.0 移除背景（32 GB 及以上显存）
+chinesesimp.Bria3Component=BRIA 3.0（32 GB 及以上显存，手动安装）

@@ -29,7 +29,7 @@ and therefore the existing Find Loop workflow.
 - With every component selected: video has 18 classic + 4 AI actions; MP3 has
   7 + 3; images have 8 + 8; PDF has only the AI OCR action. The 46 explicit
   command variants reuse the catalog's arities and fixed CLI arguments,
-  including all five `--rmbg-model` values. No arbitrary registry command is run.
+  including all six `--rmbg-model` values. No arbitrary registry command is run.
 - Single-file editors are visible but disabled for multiple inputs; Join Videos
   requires two inputs. Its existing editor still controls the actual join order.
 - At most 1,000 dropped items are copied. Conservative Windows command-line

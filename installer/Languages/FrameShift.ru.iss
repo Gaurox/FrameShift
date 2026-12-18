@@ -143,3 +143,5 @@ russian.Text_6628d02a16=FrameShift удалит только помеченны�
 russian.Text_adcadd0004=Расположение:{#InstallerSpace}
 russian.Text_1aa09e20ca=Удалить также журналы диагностики?
 russian.LanguageWriteError=Не удалось сохранить язык установки FrameShift.
+russian.Bria3Menu=Удалить фон с BRIA 3.0 (от 32 ГБ видеопамяти)
+russian.Bria3Component=BRIA 3.0 (от 32 ГБ видеопамяти, ручная установка)

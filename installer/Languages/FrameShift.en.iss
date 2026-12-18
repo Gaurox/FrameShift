@@ -143,3 +143,5 @@ english.Text_6628d02a16=FrameShift will delete only marked model folders that it
 english.Text_adcadd0004=Location:{#InstallerSpace}
 english.Text_1aa09e20ca=Do you also want to delete diagnostic logs?
 english.LanguageWriteError=Could not save the FrameShift installation language.
+english.Bria3Menu=Remove Background BRIA 3.0 (32 GB+ VRAM)
+english.Bria3Component=BRIA 3.0 (32 GB+ VRAM, manual installation)

@@ -164,6 +164,8 @@ public static class ActionCatalog
             ActionCategory.Image, ActionArity.Batch, ImageExts, ["--rmbg-model", "bria-balanced"]),
         new("remove-background-bria-high-quality", "remove-background", L.Get("ActionCatalog_Remove_background_BRIA_High_Quality_f8554332"),
             ActionCategory.Image, ActionArity.Batch, ImageExts, ["--rmbg-model", "bria-high-quality"]),
+        new("remove-background-bria-3", "remove-background", L.Get("ExplorerMenu_remove_background_bria_3"),
+            ActionCategory.Image, ActionArity.Batch, ImageExts, ["--rmbg-model", "bria-3"]),
         Single("crop-image", L.Get("ActionCatalog_Crop_image_fc109567"), ActionCategory.Image, ImageExts),
         Single("resize-image", L.Get("ActionCatalog_Resize_image_0f020b55"), ActionCategory.Image, ImageExts),
         Single("rotate-flip-image", L.Get("ActionCatalog_Rotate_flip_image_fd75f467"), ActionCategory.Image, ImageExts),

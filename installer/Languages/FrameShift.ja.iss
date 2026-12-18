@@ -143,3 +143,5 @@ ja.Text_fa5e8be522=音声の速度を変更
 ja.Text_fd8c11b3f1=オブジェクトを削除
 ja.Text_fdc1b44321=動画を変換
 ja.Text_ff9523a8db=続行すると、現在のバージョンを再インストールします。
+ja.Bria3Menu=BRIA 3.0 で背景を削除（VRAM 32 GB 以上）
+ja.Bria3Component=BRIA 3.0（VRAM 32 GB 以上、手動インストール）
