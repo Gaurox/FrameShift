@@ -8,6 +8,16 @@
 
 **[1.25.1 を公開しました](https://github.com/Gaurox/FrameShift/releases/tag/v1.25.1)**。インストーラーはプロジェクト所有者による確認が完了しています。1.23.0 では動画のカット画面に **Find Loop（ループを検索）** を追加し、従来の動画用右クリックメニューで一部の操作が表示されない問題を修正しました。
 
+## 現在のバージョン — 1.25.1
+
+1.25.1 は RIFE 補間と AI 動画拡大で発生する可能性のある黄ばみを修正します。1.25.0 はオプションの BRIA RMBG 3.0 を追加しました。1.24.1 はカット、タイミング、トラック保持と互換性を改善し、対象の H.264 出力で NVENC、General v3 ×4 と AnimeVideo v3 ×2 で実験的 CUDA を利用できます（既定で無効、DirectML と CPU にフォールバック）。
+
+字幕作成は SRT、詳細 ASS（クラシック、単語ハイライト、段階表示）、FrameShift 字幕プロジェクトに対応します。
+
+**BRIA RMBG 3.0（オプション）：公式リポジトリの利用条件に同意し、RMBG 3.0 と Fibo 2.0 Edit Turbo を手動で取得してください。公開重みは CC BY-NC 4.0 の非商用利用限定で、商用利用には BRIA との別契約が必要です。FrameShift はアダプターと手順書を提供し、ユーザーが重みと 64 ビット Python 3.11/3.12 を NVIDIA CUDA/BF16 環境にインストールします。BRIA は 32 GB 以上の VRAM を推奨します。セットアップ後はオフラインで処理します。**
+
+[BRIA RMBG 3.0](https://huggingface.co/briaai/RMBG-3.0) · [Fibo 2.0 Edit Turbo](https://huggingface.co/briaai/Fibo-2.0-edit-turbo) · [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) · [Setup](src/FrameShift/Workers/Bria3/INSTALL.txt) · [Changelog](docs/CHANGELOG.md) · [1.24.1](docs/RELEASE_NOTES_1.24.1.fr.md)
+
 <p align="center">
   <img src="screenshots/Gif_demos/demo_menus_gif.gif" alt="エクスプローラーの右クリックメニューから FrameShift を使う例" width="900" />
 </p>

@@ -145,3 +145,7 @@ DirectML finished both exports after a missing CUDA DLL and after a real
 CUDA inference allocation failure. The prototype stopped its FFmpeg
 processes and removed the partial output before restarting on DirectML.
 Raw measurements and the local harness are under `scratch/cuda-general-v3/`.
+
+## 1.25.1 color correction
+
+The shared AI video timeline preserves supported SDR source matrix, range and metadata in the output, correcting a possible yellow shift in RIFE and Upscale Video. Supported HDR/wide-gamut inputs follow the existing SDR normalization policy. See [changelog](CHANGELOG.md) and [1.24.1 correction inventory](RELEASE_NOTES_1.24.1.fr.md).

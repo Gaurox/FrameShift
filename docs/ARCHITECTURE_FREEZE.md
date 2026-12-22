@@ -7,7 +7,7 @@ Décisions techniques stables tant qu’une révision explicite n’est pas vali
 - format : `1.<version fonctionnelle>.<correctif>` ;
 - nouvelle fonctionnalité : dernier nombre remis à `0` ;
 - petit correctif : incrément du dernier nombre ;
-- version active : `1.20.0`, publiée le 2 octobre 2026 après acceptation de l'installateur (source : `src/FrameShift/FrameShift.csproj`).
+- version active : `1.25.1`, publiée le 18 décembre 2026 après acceptation de l'installateur (source : `src/FrameShift/FrameShift.csproj`).
 
 ## Stack figée
 
@@ -17,7 +17,7 @@ Décisions techniques stables tant qu’une révision explicite n’est pas vali
 - installateur : Inno Setup
 - backend média : FFmpeg / FFprobe
 - packaging : self-contained `win-x64`
-- IA locale : ONNX Runtime DirectML
+- IA locale : ONNX Runtime DirectML/CPU; CUDA expérimental pour deux configurations Upscale Video. BRIA 3.0 utilise un worker Python/PyTorch CUDA distinct, avec modèles et environnement installés manuellement. Voir [notices](../THIRD_PARTY_NOTICES.md).
 
 ## Frontière Core / Windows
 

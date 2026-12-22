@@ -8,6 +8,16 @@ La **1.24.0** ajoute **Équilibrer le volume**, principalement pensé pour le vi
 
 La **[1.25.1 est disponible](https://github.com/Gaurox/FrameShift/releases/tag/v1.25.1)** avec l’installeur validé par le propriétaire du projet. La **1.23.0** avait introduit **Trouver une boucle / Find Loop** dans Couper une vidéo et corrigé les actions masquées du menu vidéo classique de l’Explorateur.
 
+## Version actuelle — 1.25.1
+
+La 1.25.1 corrige une possible dérive jaune de RIFE et de l’agrandissement vidéo IA. La 1.25.0 ajoute BRIA RMBG 3.0 en option. La 1.24.1 améliore la découpe, les horodatages, la conservation des pistes et la compatibilité. NVENC accélère certains exports H.264, et CUDA expérimental est proposé pour General v3 ×4 et AnimeVideo v3 ×2 (désactivé par défaut, repli DirectML puis CPU).
+
+Créer des sous-titres propose SRT, ASS avancé (Classique, surlignage mot à mot, révélation progressive) et projet de sous-titres FrameShift.
+
+**BRIA RMBG 3.0 (optionnel) nécessite d'obtenir manuellement RMBG 3.0 et Fibo 2.0 Edit Turbo auprès des dépôts officiels après acceptation de leurs conditions. Les poids publics sont sous CC BY-NC 4.0, pour usage non commercial uniquement. Tout usage commercial nécessite un accord distinct avec BRIA. FrameShift fournit son adaptateur et son guide, et l’utilisateur installe les poids et Python 3.11/3.12 x64 avec NVIDIA CUDA/BF16. BRIA recommande 32 Go de VRAM ou plus. Traitement hors ligne après installation.**
+
+[BRIA RMBG 3.0](https://huggingface.co/briaai/RMBG-3.0) · [Fibo 2.0 Edit Turbo](https://huggingface.co/briaai/Fibo-2.0-edit-turbo) · [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) · [Setup](src/FrameShift/Workers/Bria3/INSTALL.txt) · [Changelog](docs/CHANGELOG.md) · [1.24.1](docs/RELEASE_NOTES_1.24.1.fr.md)
+
 <p align="center">
   <img src="screenshots/Gif_demos/demo_menus_gif.gif" alt="Utilisation de FrameShift depuis le menu contextuel de Windows" width="900" />
 </p>

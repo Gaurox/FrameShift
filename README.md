@@ -21,6 +21,16 @@ field and action buttons. This release adapts
 [their original contribution](https://github.com/zhazhayu01/FrameShift/commit/f078b0c3490ae43abba807bba24692df8ef446da)
 into the multilingual application, installer and documentation.
 
+## Current release — 1.25.1
+
+1.25.1 fixes a potential yellow color shift in RIFE and AI video upscaling; 1.25.0 adds optional BRIA RMBG 3.0. The 1.24.1 changes improve trimming, timing, stream preservation and compatibility, with NVENC for qualified H.264 exports and experimental CUDA for General v3 ×4 and AnimeVideo v3 ×2 (off by default; DirectML then CPU fallback).
+
+Create Subtitle File supports SRT, Advanced ASS (Classic, Word Highlight, Progressive Reveal) and FrameShift subtitle projects.
+
+**Optional BRIA RMBG 3.0 requires manually obtaining RMBG 3.0 and Fibo 2.0 Edit Turbo from the official gated repositories and accepting their terms. Public weights are CC BY-NC 4.0, for non-commercial use only. Commercial use requires a separate BRIA agreement. FrameShift provides the adapter and setup guide; the user installs the weights and 64-bit Python 3.11/3.12 with NVIDIA CUDA/BF16. BRIA recommends 32 GB or more VRAM. Processing runs offline after setup.**
+
+[BRIA RMBG 3.0](https://huggingface.co/briaai/RMBG-3.0) · [Fibo 2.0 Edit Turbo](https://huggingface.co/briaai/Fibo-2.0-edit-turbo) · [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) · [Setup](src/FrameShift/Workers/Bria3/INSTALL.txt) · [Changelog](docs/CHANGELOG.md) · [1.24.1](docs/RELEASE_NOTES_1.24.1.fr.md)
+
 <p align="center">
   <strong>Free, open-source FFmpeg GUI for Windows — local media utility with Explorer right-click integration and local AI.</strong>
 </p>
@@ -40,6 +50,8 @@ into the multilingual application, installer and documentation.
 ---
 
 ## Table of Contents
+
+- [Current release](#current-release--1251)
 
 - [Download](#download)
 - [Overview](#overview)
@@ -82,7 +94,7 @@ Its main goal is simple: let you launch useful actions directly from Explorer co
 
 **Join Videos, introduced in 1.19.0.** Arrange multiple clips on a lightweight visual timeline, then join them as one track. FrameShift uses direct concat only for a strict compatible stream signature; otherwise SDR clips normalize automatically to H.264/AAC MP4 with ratio-preserving padding and generated silence where needed. HDR mixing/normalization is refused in this first version.
 
-Alongside the Explorer right-click menu, FrameShift opens a simple drop-driven window: drag in as many files as you want and it shows only the actions that fit them, grouped by type. Each action runs on the whole selection in one pass, so large batches are no longer limited by Explorer's multi-file context-menu cap.
+Alongside the Explorer right-click menu, FrameShift opens a simple drop-driven window: drag in as many files as you want and it shows only the actions that fit them, grouped by type. Batch actions process compatible selected files with shared settings; interactive editors open one source, while combine actions merge multiple sources, so large batches are no longer limited by Explorer's multi-file context-menu cap.
 
 Remove backgrounds, remove objects from images, upscale images and videos, remove noise, and separate audio locally with focused AI workflows launched directly from Explorer.
 RIFE interpolation is also available as a dedicated local AI workflow for smoother motion on supported video clips.
@@ -229,7 +241,7 @@ or the [maintenance workflow](docs/TRANSLATION_MAINTENANCE.md).
 | Action | Short Description | Screenshot |
 | --- | --- | --- |
 | Extract Text | Extract text from PNG, JPEG, WebP, BMP and PDF with **PP-OCRv6 Small** or **Tiny**. Export TXT, JSON or a searchable PDF. Supports PDF page ranges, native text reuse, paragraph grouping, recognition rotation and CPU/DirectML. Models download on demand; subsequent processing is offline. | <img src="screenshots/AI_actions/Extract_text.png" alt="Extract Text model, output format and PDF page options" width="320" /> |
-| Remove Background | Remove the background from an image with local AI modes: Fast, High Resolution Matting (CPU), High Resolution General (CPU), plus two optional **user-supplied** BRIA RMBG-2.0 modes (Balanced / High Quality). The BRIA models are never bundled, downloaded or redistributed by FrameShift — you obtain them manually from BRIA's [official page](https://huggingface.co/briaai/RMBG-2.0/tree/main) (non-commercial / CC BY-NC 4.0) and place them in the model folder. Re-launches while the progress window is already open are appended directly to the visible queue, including repeated runs on the same source file. | <img src="screenshots/Gif_demos/demo_remove_bg_gif.gif" alt="Remove Background" width="320" /> |
+| Remove Background | Remove the background from an image with local AI modes: Fast, High Resolution Matting (CPU), High Resolution General (CPU), plus three optional **user-supplied** BRIA modes (RMBG 2.0 Balanced / High Quality and RMBG 3.0). The optional BRIA weights are supplied manually, under CC BY-NC 4.0; commercial use requires a separate BRIA agreement. See the [BRIA setup and licence information](THIRD_PARTY_NOTICES.md#bria-rmbg-30-and-fibo-20-edit-turbo--user-supplied). Re-launches while the progress window is already open are appended directly to the visible queue, including repeated runs on the same source file. | <img src="screenshots/Gif_demos/demo_remove_bg_gif.gif" alt="Remove Background" width="320" /> |
 | Remove Noise (Audio) | Strip background noise from audio files with strength control, stereo mode, and live preview. | <img src="screenshots/AI_actions/Remove_noise-audio.png" alt="Remove Noise Audio" width="320" /> |
 | Remove Noise (Video) | Denoise a video's audio track without re-encoding the video stream. | <img src="screenshots/AI_actions/Remove_noise-video.png" alt="Remove Noise Video" width="320" /> |
 | Audio Separation | Split audio into vocals, drums, bass, other, and instrumental with the local AI workflow. | <img src="screenshots/AI_actions/Audio_separation.png" alt="Audio Separation" width="320" /> |
@@ -237,7 +249,7 @@ or the [maintenance workflow](docs/TRANSLATION_MAINTENANCE.md).
 | Remove Object (Image) | Paint a mask over any object and let the local inpainting AI reconstruct the background. Two models available: LaMa FP32 (Quality) and LaMa 2025 (Fast). | <img src="screenshots/AI_actions/Remove_object.png" alt="Remove Object" width="320" /> |
 | Upscale Image | Enlarge an image with a local AI model, chosen from a dropdown picker: **Real-ESRGAN x4plus** (general, default), **Real-ESRGAN Anime 6B** (anime / illustration), and **Swin2SR** (restoration / quality). Pick **×2 / ×3 / ×4** or a **custom target size** (aspect-locked width/height). Runs on GPU via DirectML with CPU fallback, automatic invisible tiling for large images, and the result saved as a new PNG next to the source. Models are downloaded on demand and integrity-checked. | <img src="screenshots/AI_actions/Upscaler.png" alt="Upscale Image" width="320" /> |
 | Upscale Video | Enlarge a video **×2 / ×3 / ×4** (or to an aspect-locked target size) with **Real-ESRGAN General v3**, **AnimeVideo v3**, or x4plus Quality. Uses DirectML with CPU fallback and shared adaptive tiling; the default path now runs through a faster in-memory FFmpeg `rawvideo` pipeline, with the previous BMP workflow kept as fallback. For **AnimeVideo v3**, FrameShift now auto-selects dedicated x2/x3 execution variants internally instead of always running the x4 path then resizing on CPU. FPS and audio are preserved, encoding fallbacks stay safe, and batch progress/cancellation/adjacent unique output remain unchanged. Image and video models use separate hosted/local folders, each with dedicated documentation and licences; downloads are SHA256-verified. | <img src="screenshots/Gif_demos/demo_upscale_video.gif" alt="Upscale Video original and x4 comparison" width="320" /> |
-| Create Subtitle File | Transcribe audio or video to an adjacent `.srt` file using local Whisper AI. Three models available: **Whisper Base** (fast), **Whisper Small** (recommended, default), and **Whisper Large-v3 Turbo** (highest accuracy). Runs on GPU via DirectML with automatic CPU fallback. The Whisper engine runs in an isolated worker process to avoid ONNX Runtime conflicts with other AI actions. | |
+| Create Subtitle File | Transcribe audio or video to a unique adjacent SRT, Advanced ASS or FrameShift subtitle customization project file using local Whisper AI. Three models available: **Whisper Base** (fast), **Whisper Small** (recommended, default), and **Whisper Large-v3 Turbo** (highest accuracy). Runs on GPU via DirectML with automatic CPU fallback. The Whisper engine runs in an isolated worker process to avoid ONNX Runtime conflicts with other AI actions. | |
 
 ## Built For
 
@@ -254,7 +266,7 @@ or the [maintenance workflow](docs/TRANSLATION_MAINTENANCE.md).
 - WinForms
 - FFmpeg
 - FFprobe
-- Optional local AI components with ONNX Runtime DirectML
+- Optional local AI components with ONNX Runtime DirectML/CPU, experimental CUDA for qualified video upscaling, and a user-installed Python/PyTorch CUDA environment for BRIA 3.0
 
 ## ImageSharp Licence — Maintainers and AI Agents
 
@@ -338,7 +350,7 @@ No. All processing happens locally on your machine. No upload, no cloud, no tele
 No. FFmpeg and FFprobe are bundled — nothing to install manually.
 
 **Does it work without an internet connection?**  
-Yes. FrameShift is fully offline. An internet connection is only used the first time you download an optional AI model.
+Yes. FrameShift is fully offline. An internet connection is needed for initial optional model downloads and BRIA 3.0 manual environment/model setup. Subsequent inference runs offline.
 
 **What Windows versions are supported?**  
 Windows 10 and Windows 11 (x64).

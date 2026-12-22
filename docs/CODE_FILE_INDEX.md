@@ -7,14 +7,23 @@ Balance volume:
 - `tests/FrameShift.Tests/BalanceVolume*Tests.cs` — audio dynamics, unchanged video, container/track preservation, failures, cancellation and picker selection.
 - [Feature and CLI guide](BALANCE_VOLUME.md).
 
-Find Loop (unreleased 1.23 integration):
+Find Loop (published in 1.23.0):
 - `src/FrameShift/Core/Actions/VideoLoop*.cs` — search, native timestamps, color policy, bounded previews and exports.
 - `src/FrameShift/Windows/Forms/CutVideoForm.Loop*.cs` and `CutVideoForm.Timing.cs` — Cut Video contexts, candidates, previews and native navigation.
 - `src/FrameShift/Windows/Forms/CutVideoForm.Layout.cs` — explicit content-height fitting, reserved normal message geometry and buffered Cut/Loop layout.
 - `src/FrameShift/Windows/Controls/LoopVideoPlayer.cs` — paced, cancelable silent playback.
 - `src/FrameShift/Core/Progress/QueueItemProgressReporter.cs` — distinguish candidate occurrences sharing a source path.
 - `tests/FrameShift.Tests/VideoLoop*.cs` — media, lifecycle, timing, UI and multilingual command regressions.
-- [Current integration status and remaining gates](RELEASE_PLAN_1.22_1.23.md).
+- [Historical integration status and qualification](RELEASE_PLAN_1.22_1.23.md).
+
+BRIA RMBG 3.0 (optional, user-supplied):
+- `src/FrameShift/Core/AI/RemoveBackground/BriaDiffusionEngine.cs`, `BriaWorkerJob.cs` — local installation preflight, isolated process lifetime and cancellation.
+- `src/FrameShift/Workers/Bria3/` — Python adapter and manual installation instructions.
+- [Licence and integration review](BRIA_3_LICENSE_REVIEW.md).
+
+Video acceleration and color:
+- `src/FrameShift/Core/AI/OnnxCudaProvider.cs` — experimental CUDA provider.
+- `src/FrameShift/Core/Actions/AiVideoTimeline.cs` — AI video color/timing preservation.
 
 Extract Text (OCR):
 - `src/FrameShift/ProgramOcr.cs` — Explorer queue, picker and model preparation.

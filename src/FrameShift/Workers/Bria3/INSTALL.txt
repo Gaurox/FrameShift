@@ -7,7 +7,10 @@ ainsi que 32 Go de VRAM ou plus selon la recommandation de BRIA.
 
 1. Connectez-vous a Hugging Face et acceptez les conditions d'acces aux poids
    des deux depots officiels. BRIA publie les poids RMBG 3.0 pour usage non
-   commercial avec attribution (CC BY-NC 4.0). Lisez aussi les conditions Fibo.
+   commercial avec attribution (CC BY-NC 4.0). Fibo 2.0 Edit Turbo est
+   également sous CC BY-NC 4.0. Pour tout usage commercial, un accord
+   distinct avec BRIA est nécessaire. Conservez les licences, attributions
+   et notices téléchargées. FrameShift fournit son adaptateur, sans les poids.
 
    https://huggingface.co/briaai/RMBG-3.0
    https://huggingface.co/briaai/Fibo-2.0-edit-turbo
@@ -21,8 +24,9 @@ Use 64-bit Python 3.11 or 3.12, an NVIDIA GPU with CUDA and BF16 support,
 and 32 GB or more VRAM as recommended by BRIA.
 
 1. Sign in to Hugging Face and accept access terms on both official model
-   pages above. BRIA publishes RMBG 3.0 weights under CC BY-NC 4.0. Read the
-   Fibo access terms as well.
+   pages above. BRIA publishes RMBG 3.0 weights under CC BY-NC 4.0, as it does for Fibo 2.0 Edit Turbo. Commercial
+   use requires a separate BRIA agreement. Retain the downloaded licence,
+   attribution and notices. FrameShift provides its adapter without the weights.
 
 2. Click "Open folder" in FrameShift. Open PowerShell in that Bria3 folder
    and run the following commands.

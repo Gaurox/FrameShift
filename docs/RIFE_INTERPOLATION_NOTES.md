@@ -36,3 +36,7 @@ This action is the local AI interpolation path:
 - version metadata must stay aligned on `1.0.6`
 - `installer/FrameShift.iss` must keep the `ai\\interpolate_video_rife` component and menu wiring
 - release payload remains `self-contained win-x64`
+
+## 1.25.1 color correction
+
+The shared AI video timeline preserves supported SDR source matrix, range and metadata in the output, correcting a possible yellow shift in RIFE and Upscale Video. Supported HDR/wide-gamut inputs follow the existing SDR normalization policy. See [changelog](CHANGELOG.md) and [1.24.1 correction inventory](RELEASE_NOTES_1.24.1.fr.md).

@@ -8,6 +8,16 @@ La versión **1.24.0** incorpora **Equilibrar volumen**, pensada principalmente 
 
 Gracias a [zhazhayu01](https://github.com/zhazhayu01) por la traducción al chino simplificado, el README chino y la corrección de la disposición en ventanas estrechas. Su [contribución original](https://github.com/zhazhayu01/FrameShift/commit/f078b0c3490ae43abba807bba24692df8ef446da) está integrada en la 1.22.0. La traducción al español parte de los recursos originales y utiliza el mismo catálogo de idiomas.
 
+## Versión actual — 1.25.1
+
+La 1.25.1 corrige una posible dominante amarilla en RIFE y el escalado de vídeo con IA. La 1.25.0 añade BRIA RMBG 3.0 opcional. La 1.24.1 mejora el corte, los tiempos, la conservación de pistas y la compatibilidad; NVENC acelera ciertas exportaciones H.264 y CUDA experimental se ofrece para General v3 ×4 y AnimeVideo v3 ×2 (desactivado por defecto, con retorno a DirectML y CPU).
+
+Crear subtítulos admite SRT, ASS avanzado (clásico, resaltado de palabras y revelado progresivo) y proyectos de subtítulos FrameShift.
+
+**BRIA RMBG 3.0 (opcional): obtén RMBG 3.0 y Fibo 2.0 Edit Turbo manualmente de sus repositorios oficiales y acepta sus condiciones. Los pesos públicos tienen licencia CC BY-NC 4.0, solo para uso no comercial. El uso comercial requiere un acuerdo con BRIA. FrameShift proporciona su adaptador y guía; el usuario instala los pesos y Python 3.11/3.12 de 64 bits con NVIDIA CUDA/BF16. BRIA recomienda 32 GB o más de VRAM. Procesamiento sin conexión tras la instalación.**
+
+[BRIA RMBG 3.0](https://huggingface.co/briaai/RMBG-3.0) · [Fibo 2.0 Edit Turbo](https://huggingface.co/briaai/Fibo-2.0-edit-turbo) · [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) · [Setup](src/FrameShift/Workers/Bria3/INSTALL.txt) · [Changelog](docs/CHANGELOG.md) · [1.24.1](docs/RELEASE_NOTES_1.24.1.fr.md)
+
 <p align="center">
   <img src="screenshots/Gif_demos/demo_menus_gif.gif" alt="Ejemplo de uso de FrameShift desde el menú contextual del Explorador" width="900" />
 </p>

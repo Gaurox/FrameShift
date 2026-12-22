@@ -10,6 +10,16 @@ FrameShift 是面向 Windows 10 / 11（x64）的本地媒体工具，使用 C#�
 
 本说明尽可能沿用他的[中文 README 原文](https://github.com/zhazhayu01/FrameShift/blob/f078b0c3490ae43abba807bba24692df8ef446da/README.zh-CN.md)，并根据当前版本更新了发布状态、语言选择和安装器构建说明。原始贡献为提交 [`f078b0c`](https://github.com/zhazhayu01/FrameShift/commit/f078b0c3490ae43abba807bba24692df8ef446da)，基于 FrameShift 1.21.1。感谢他为中文用户所做的翻译、文档与界面改进。
 
+## 当前版本 — 1.25.1
+
+1.25.1 修复 RIFE 插帧和 AI 视频放大可能出现的偏黄问题。1.25.0 新增可选 BRIA RMBG 3.0。1.24.1 改进剪切、时间戳、轨道保留和兼容性；部分 H.264 导出自动使用 NVENC，General v3 ×4 与 AnimeVideo v3 ×2 支持实验性 CUDA（默认关闭，可回退至 DirectML 和 CPU）。
+
+字幕生成支持 SRT、高级 ASS（经典、逐词高亮、渐进显示）及 FrameShift 字幕项目。
+
+**BRIA RMBG 3.0（可选）：请在官方受限仓库接受条款后手动获取 RMBG 3.0 和 Fibo 2.0 Edit Turbo。公开权重采用 CC BY-NC 4.0，仅限非商业用途；商业用途需另行与 BRIA 签订协议。FrameShift 提供适配器和安装指南，用户安装权重和 64 位 Python 3.11/3.12，需要支持 CUDA/BF16 的 NVIDIA 显卡；BRIA 建议至少 32 GB 显存。安装后离线处理。**
+
+[BRIA RMBG 3.0](https://huggingface.co/briaai/RMBG-3.0) · [Fibo 2.0 Edit Turbo](https://huggingface.co/briaai/Fibo-2.0-edit-turbo) · [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) · [Setup](src/FrameShift/Workers/Bria3/INSTALL.txt) · [Changelog](docs/CHANGELOG.md) · [1.24.1](docs/RELEASE_NOTES_1.24.1.fr.md)
+
 <p align="center">
   <img src="screenshots/Gif_demos/demo_menus_gif.gif" alt="FrameShift 资源管理器右键菜单操作演示" width="900" />
 </p>

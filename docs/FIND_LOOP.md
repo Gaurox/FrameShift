@@ -1,10 +1,10 @@
 > Historical Find Loop work preserved at `137311e` (formerly labelled 1.22).
-> Carried into the unpublished 1.23 integration branch on 8 November 2026.
+> Integrated on 8 November 2026 and published in 1.23.0 on 10 November 2026. See [release history](CHANGELOG.md) for subsequent fixes.
 > Installer, version and qualification results below describe the old candidate,
 > not the multilingual 1.22.0 release or acceptance of the new 1.23 build.
 > See [the integration plan](RELEASE_PLAN_1.22_1.23.md) for current status.
 
-# Find Loop in Cut Video — 1.22.0
+# Find Loop in Cut Video — published in 1.23.0
 
 The private 29 October candidate includes improvement lots 0–9 and the automated lot 10 qualification. The canonical build from `f9c0444` passes **1,302 Release tests**, and the same-version installed application hash matches the new payload. Full interactive Windows acceptance remains open; see [the exact candidate, measurements and remaining gate](FIND_LOOP_VALIDATION.md#lot-10-candidate-qualification-on-29-october-2026).
 

@@ -1,6 +1,6 @@
 # FrameShift Product Guide
 
-Version active : **1.20.0**, publiée le 2 octobre 2026 (source : `src/FrameShift/FrameShift.csproj`). La qualification UI/DPI de la distribution et sa portée sont consignées dans [la phase G de l'audit](UI_AUDIT_AND_STANDARDIZATION_PLAN_2026-09-28.md) et le [rapport de release](RELEASE_QUALIFICATION_1.20.0.md).
+Version active : **1.25.1**, publiée le 18 décembre 2026 (source : `src/FrameShift/FrameShift.csproj`). La qualification UI/DPI de la 1.20.0 et sa portée historique sont consignées dans [la phase G de l'audit](UI_AUDIT_AND_STANDARDIZATION_PLAN_2026-09-28.md) et le [rapport de release](RELEASE_QUALIFICATION_1.20.0.md).
 
 Numérotation : `1.<version fonctionnelle>.<correctif>`. Une fonctionnalité démarre à `.0`; les petits
 correctifs incrémentent le dernier nombre (`1.14.1`, `1.14.2`, etc.).
@@ -26,6 +26,7 @@ Le projet reste l’évolution de FFActions, mais le code actif est désormais u
 ## Surface active réelle
 
 Actions vidéo :
+- `balance-volume`
 - `convert-video`
 - `compress-video`
 - `remove-audio`
@@ -47,6 +48,7 @@ Actions vidéo :
 - `media-info`
 
 Actions audio :
+- `balance-volume`
 - `convert-audio`
 - `compress-audio`
 - `cut-audio`
@@ -69,9 +71,13 @@ Actions image :
 - `remove-background`
 - `remove-object`
 - `upscale-image`
+- `extract-text`
 - `media-info`
 
+Actions PDF : `extract-text` (également disponible pour les images).
+
 Actions IA locales :
+- `extract-text`
 - `remove-background`
 - `remove-noise`
 - `remove-noise-video`
@@ -94,6 +100,10 @@ Règles communes des actions IA :
 ## Modes d’usage réels
 
 Batch / progression commune :
+- `compress-video`, `compress-audio`, `compress-image`
+- `remove-audio`, `reverse-audio`, `balance-volume`
+- `remove-noise`, `remove-noise-video`, `separate-audio`
+- `create-subtitles-audio`, `create-subtitles-video`, `extract-text`
 - `convert-video`
 - `convert-audio`
 - `convert-image`
@@ -104,6 +114,7 @@ Batch / progression commune :
 - `upscale-video`
 
 Mono-fichier interactif :
+- `remove-object`
 - `cut-audio`
 - `cut-video`
 - `create-gif`
@@ -114,20 +125,15 @@ Mono-fichier interactif :
 - `rotate-flip-video`
 - `resize-video`
 - `resize-image`
-- `compress-video`
-- `compress-audio`
-- `compress-image`
 - `change-pitch`
 - `change-audio-speed`
 - `change-video-speed`
 - `interpolate-video`
 - `interpolate-video-rife`
 - `add-subtitles-video`
-- `remove-noise`
-- `remove-noise-video`
-- `image-to-pdf`
-- `join-videos` (combinaison interactive de plusieurs clips)
 - `media-info`
+
+Combinaison interactive : `image-to-pdf` (une ou plusieurs images) et `join-videos` (minimum deux vidéos). Voir le [catalogue](../src/FrameShift/Core/Actions/ActionCatalog.cs).
 
 Recadrage visuel actuel :
 - `crop-image` propose maintenant un auto-crop, un zoom molette, un retour `Fit` et un déplacement de la feuille au clic-glissé ;
@@ -164,6 +170,13 @@ En pratique :
 - `create-subtitles-audio` et `create-subtitles-video` partagent le même pipeline Whisper via un worker isolé (`FrameShift.SubtitlesWorker`) ; DirectML avec fallback CPU automatique (init et inférence) ; trois modèles : `whisper-base`, `whisper-small` (défaut), `whisper-turbo` (~3,1 GB). Le picker expose trois formats de sortie exclusifs : `Standard SRT` (défaut), `Advanced ASS Subtitle`, `FrameShift Customization Project`. Quand `Advanced ASS Subtitle` est choisi, un preset exclusif apparaît : `Classic` (défaut), `Word Highlight`, `Progressive Reveal`. Headless : `--subtitles-model <id>`, `--subtitles-format <srt|ass|project>` et `--subtitles-ass-preset <classic|word-highlight|progressive-reveal>`. Les presets dynamiques utilisent les timings mot à mot fiables du `SubtitleProject`, appliquent au besoin un début d’affichage raffiné conservateur, et retombent automatiquement sur `Classic` si l’alignement du segment n’est pas fiable. En `Word Highlight`, la phrase complète apparaît dès le premier mot utile ; `Progressive Reveal` reste progressif. Limitation Turbo connue : détection langue renvoie vide (mel 80 vs 128), transcription correcte ;
 - `add-subtitles-video` supporte maintenant deux modes. `Selectable Subtitle Track` ajoute un `.srt` externe comme piste activable : `MKV` garde une piste native `subrip`, `MP4/MOV/M4V` utilisent `mov_text` quand les flux existants restent compatibles, sinon le flux retombe sur `MKV`. `Burn Subtitles Into Video` accepte `.srt`, `.ass` et `.frameshift-subtitles.json`, génère au besoin un `.ass` temporaire adapté à la résolution vidéo, réencode la vidéo et copie l’audio quand le conteneur le permet. Ce mode ouvre un éditeur visuel utilisant le socle UI commun avec aperçu d’une frame réelle, navigation temporelle simple, réglages de style principaux, aperçu animé court et rendu d’aperçu debouncé via `FFmpeg/libass`. Les presets ASS partagés gardent le même comportement que `Create Subtitle File` : aucun affichage pendant le silence précédent, `Word Highlight` montre immédiatement la phrase complète au début utile, et `Progressive Reveal` reste progressif. Les `.ass` externes restent en passthrough avec leurs réglages désactivés. L’action est câblée comme action vidéo produit complète : registre, launcher, CLI, menu Explorer vidéo et composant installateur dédié.
 - plusieurs actions de géométrie ou de vitesse ont un modèle `CLI entry + UI fallback`, pas une couverture CLI complète documentable comme “headless garanti”.
+
+## Évolutions 1.24.1 à 1.25.1
+
+- Découpe et Find Loop améliorés (horodatages natifs, VFR, pistes et synchronisation). Voir [inventaire 1.24.1](RELEASE_NOTES_1.24.1.fr.md).
+- NVENC pour certains exports H.264 qualifiés, avec repli CPU. CUDA expérimental pour General v3 ×4 et AnimeVideo v3 ×2, désactivé par défaut avec repli DirectML puis CPU. Voir [recherche NVIDIA](NVIDIA_ACCELERATION_RESEARCH.md).
+- `remove-background --rmbg-model bria-3` : RMBG 3.0 et Fibo 2.0 Edit Turbo sont installés manuellement, sous CC BY-NC 4.0 pour usage non commercial. Accord BRIA distinct requis pour usage commercial. Python 3.11/3.12 x64, NVIDIA CUDA/BF16, 32 Go+ VRAM recommandés. Traitement hors ligne après installation, sans repli CPU. [Guide](../src/FrameShift/Workers/Bria3/INSTALL.txt) · [Notices](../THIRD_PARTY_NOTICES.md).
+- La 1.25.1 corrige une dérive colorimétrique potentielle de RIFE et de l’agrandissement vidéo IA.
 
 ## Règles produit qui restent vraies
 

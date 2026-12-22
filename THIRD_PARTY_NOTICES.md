@@ -164,6 +164,16 @@ These models are not stored in the repository and are downloaded on demand into 
 - BRIA support is optional, off by default, and intended for non-commercial use only.
   No commercial compatibility is claimed.
 
+### BRIA RMBG 3.0 and Fibo 2.0 Edit Turbo — user-supplied
+
+- Provider: BRIA AI. Official gated repositories: [RMBG-3.0](https://huggingface.co/briaai/RMBG-3.0) and [Fibo-2.0-edit-turbo](https://huggingface.co/briaai/Fibo-2.0-edit-turbo).
+- Both model cards specify [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) for public weights. Commercial use requires a separate BRIA agreement. Retain the upstream licence, attribution and notices for all downloaded components.
+- FrameShift supplies its own optional adapter and setup instructions. The user manually installs Python, PyTorch, Diffusers and the models, authenticates with Hugging Face and accepts the conditions for both repositories. FrameShift does not bundle, download, mirror or redistribute the weights.
+- The worker uses local files, safetensors and `trust_remote_code=False`. Preflight checks installation completeness; it does not verify a pinned SHA-256 for these manually installed weights.
+- Requires 64-bit Python 3.11/3.12 and NVIDIA CUDA/BF16; BRIA recommends 32 GB or more VRAM. No CPU/DirectML fallback for this mode.
+- The model licence is distinct from the FrameShift GPLv3 code licence. FrameShift grants no commercial rights to BRIA weights and implies no BRIA endorsement. For commercial work obtain a separate agreement with BRIA or use an appropriately licensed model.
+- [Manual setup](src/FrameShift/Workers/Bria3/INSTALL.txt) and [technical licence review](docs/BRIA_3_LICENSE_REVIEW.md).
+
 ---
 
 ## Remove Noise Model

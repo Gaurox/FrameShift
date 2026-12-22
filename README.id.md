@@ -8,6 +8,16 @@ Versi **1.24.0** menambahkan **Seimbangkan volume**, terutama untuk menonton vid
 
 **[Versi 1.25.1 telah diterbitkan](https://github.com/Gaurox/FrameShift/releases/tag/v1.25.1)** dengan penginstal yang disetujui pemilik proyek. Versi **1.23.0** sebelumnya memperkenalkan **Cari loop / Find Loop** di Potong video dan memperbaiki tindakan yang tersembunyi pada menu video klasik Explorer.
 
+## Versi saat ini — 1.25.1
+
+Versi 1.25.1 memperbaiki kemungkinan warna kekuningan pada interpolasi RIFE dan peningkatan resolusi video AI. Versi 1.25.0 menambahkan BRIA RMBG 3.0 opsional. Versi 1.24.1 memperbaiki pemotongan, waktu, pelestarian trek dan kompatibilitas; NVENC untuk ekspor H.264 yang memenuhi syarat dan CUDA eksperimental untuk General v3 ×4 dan AnimeVideo v3 ×2 (nonaktif secara default, beralih ke DirectML dan CPU jika gagal).
+
+Pembuatan subtitel mendukung SRT, ASS lanjutan (klasik, sorotan kata, dan pengungkapan progresif), serta proyek subtitel FrameShift.
+
+**BRIA RMBG 3.0 (opsional): dapatkan RMBG 3.0 dan Fibo 2.0 Edit Turbo secara manual dari repositori resmi dan setujui ketentuannya. Bobot publik berlisensi CC BY-NC 4.0, hanya untuk penggunaan nonkomersial; penggunaan komersial memerlukan perjanjian terpisah dengan BRIA. FrameShift menyediakan adaptor dan panduan; pengguna memasang bobot dan Python 3.11/3.12 64-bit dengan NVIDIA CUDA/BF16. BRIA merekomendasikan VRAM 32 GB atau lebih. Pemrosesan offline setelah penyiapan.**
+
+[BRIA RMBG 3.0](https://huggingface.co/briaai/RMBG-3.0) · [Fibo 2.0 Edit Turbo](https://huggingface.co/briaai/Fibo-2.0-edit-turbo) · [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) · [Setup](src/FrameShift/Workers/Bria3/INSTALL.txt) · [Changelog](docs/CHANGELOG.md) · [1.24.1](docs/RELEASE_NOTES_1.24.1.fr.md)
+
 <p align="center">
   <img src="screenshots/Gif_demos/demo_menus_gif.gif" alt="Contoh penggunaan FrameShift melalui menu klik kanan Explorer" width="900" />
 </p>

@@ -2,17 +2,21 @@
 
 ## 1.25.1
 
+Published 18 December 2026. [Public release](https://github.com/Gaurox/FrameShift/releases/tag/v1.25.1).
+
 - Fixed SDR color matrix, range and metadata preservation when encoding RIFE-interpolated and AI-upscaled videos.
 
 ## 1.25.0
 
-- Added optional local BRIA RMBG 3.0 background removal with manually installed weights and a CUDA-enabled Python environment. The Explorer menu shows BRIA's 32 GB+ VRAM recommendation.
+- Added optional local BRIA RMBG 3.0 background removal with manually installed weights and a CUDA-enabled Python environment. The Explorer menu shows BRIA's 32 GB+ VRAM recommendation. RMBG 3.0 and Fibo 2.0 Edit Turbo are user-supplied under CC BY-NC 4.0; commercial use requires a separate BRIA agreement. [Notices](../THIRD_PARTY_NOTICES.md).
 
 ## 1.24.1
 
 - Improved video trimming performance and reliability.
 - Fixed audio synchronization and track handling in common video workflows.
 - Improved compatibility with more video files and system configurations.
+- Prefer NVENC for qualified H.264 exports and offer experimental CUDA for General v3 ×4 and AnimeVideo v3 ×2 upscaling.
+- [Detailed correction inventory](RELEASE_NOTES_1.24.1.fr.md) and [media audit](AUDIT_ENCODAGES_APRES_CORRECTIFS_2026-11-20.html).
 
 ## 1.24.0
 

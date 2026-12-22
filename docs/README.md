@@ -16,13 +16,20 @@ Les plans Main, Remove Object et Extract Frames conservent leur conception d'ori
 
 ## Quick Links
 
+- [1.25.1 — current public release](https://github.com/Gaurox/FrameShift/releases/tag/v1.25.1)
+- [BRIA 3.0 — licence and integration review](BRIA_3_LICENSE_REVIEW.md)
+- [BRIA 3.0 — manual installation](../src/FrameShift/Workers/Bria3/INSTALL.txt)
+- [Third-party model licences](../THIRD_PARTY_NOTICES.md)
+- [Latest changelog](CHANGELOG.md)
+- [Media encoding audit after corrections](AUDIT_ENCODAGES_APRES_CORRECTIFS_2026-11-20.html)
+
 - [Translator start guide](TRANSLATING.md)
 - [Translation glossary](TRANSLATION_GLOSSARY.md)
 - [Translation contribution and maintenance](TRANSLATION_MAINTENANCE.md)
 
 - [1.24.1 — inventaire des correctifs depuis la 1.23.0](RELEASE_NOTES_1.24.1.fr.md)
-- [1.24.0 candidate release notes](RELEASE_NOTES_1.24.0.md)
-- [1.24.0 candidate qualification](RELEASE_QUALIFICATION_1.24.0.md)
+- [1.24.0 published release notes](RELEASE_NOTES_1.24.0.md)
+- [1.24.0 release qualification](RELEASE_QUALIFICATION_1.24.0.md)
 - [Balance volume — intensities, processing and CLI](BALANCE_VOLUME.md)
 - [1.23.0 public release](https://github.com/Gaurox/FrameShift/releases/tag/v1.23.0)
 - [1.23.0 release qualification](RELEASE_QUALIFICATION_1.23.0.md)

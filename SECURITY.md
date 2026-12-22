@@ -4,7 +4,7 @@
 
 | Version | Status          |
 |---------|-----------------|
-| 1.0.x   | Active support  |
+| Latest release (1.25.1) | Active support |
 
 Only the latest release receives security fixes. Older versions are not patched.
 
@@ -42,7 +42,7 @@ FrameShift is a local offline desktop utility. Its threat model covers:
 
 ## Security Design Notes
 
-- All network activity is limited to downloading AI model files from HTTPS endpoints.
-- Every downloaded model file is verified against a pinned SHA-256 hash before use.
+- FrameShift-managed model downloads use HTTPS. Optional BRIA 3.0 setup requires user-initiated package installation and authenticated downloads. Inference uses local files.
+- FrameShift-managed model downloads are integrity-checked against the expected SHA-256. Manually installed BRIA 3.0/Fibo packages are checked for installation completeness.
 - FFmpeg is invoked with `UseShellExecute = false` and explicit `ArgumentList` entries (no shell interpolation).
 - No user data is transmitted externally. All processing is local.

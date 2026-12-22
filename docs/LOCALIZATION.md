@@ -1,7 +1,7 @@
 # Localization
 
 FrameShift 1.22.0 was published on 8 November 2026 with one application and installer
-in English, simplified Chinese, Spanish, Brazilian Portuguese and Russian. English is the fallback
+in English, simplified Chinese, Spanish, Brazilian Portuguese and Russian. Since 1.24.0, French, Japanese and Indonesian are also available. English is the fallback
 for development builds, missing installation defaults and unsupported language values.
 Only display culture is selected; numeric
 parsing, CLI options, model IDs, persisted values, FFmpeg parameters and output
@@ -32,25 +32,24 @@ installer identifier is `brazilianportuguese`. Generic `pt` and `pt-PT` remain
 unregistered and fall back to English; no other Portuguese variant is enabled.
 Russian uses neutral `ru` and the native label `Русский`, with the installer alias
 `russian`. Regional preferences such as `ru-RU`, `ru-BY` and `ru-KZ` resolve to `ru`.
-All five READMEs link to each other. Inno Setup translations retain their own
+All eight READMEs link to each other. Inno Setup translations retain their own
 upstream credits; see [installer language sources](../installer/Languages/README.md).
 
 ## Language selection
 
 - `Core/Localization/AppLanguages.cs` is the application's supported-language catalog:
   canonical culture code, native display name and optional aliases (including Inno
-  Setup language identifiers). **1.22 registers English, simplified Chinese, Spanish, Brazilian Portuguese and Russian.**
+  Setup language identifiers). **The current catalog registers English, simplified Chinese, Spanish, Brazilian Portuguese, Russian, French, Japanese and Indonesian.**
 - Startup, preferences and the subtitle worker resolve languages through that catalog.
   Matching ignores case and accepts regional parent cultures, such as `en-GB` -> `en`.
   Empty, invalid or unregistered languages fall back to English. Adding a resource
   file alone does not enable a language in the application.
 - Settings builds its choices from the catalog and saves the selected culture code;
   it has no per-language index or display-name conditional to extend.
-- The installer offers English, 简体中文, Español, Português Brasileiro and Русский. Its custom
+- The installer offers all eight languages. Its custom
   pages, component captions, model instructions and optional Explorer entries use
   that selection.
-- The application reads the user's saved language preference, then the installation
-  default in `language.txt`, then English. It initializes before action catalogs,
+- The installer language takes precedence once per user after installation or upgrade. Otherwise the application reads the saved preference, then the installation default, then English. It initializes before action catalogs,
   forms and background work are created.
 - Settings can save any registered language for the next application launch. The
   selector shows the saved choice, including a change pending restart. Already open
@@ -88,8 +87,7 @@ each argument and its numeric format. Keep filenames, identifiers, state keys,
 regular expressions, raw FFmpeg diagnostics and processing parameters outside them.
 Display labels for enums and choices are separate from their stored values.
 
-Find Loop in the unpublished 1.23 integration uses 163 `Loop_*` resources in all
-five languages, including candidate columns/assessments, accessibility instructions,
+Find Loop, published in 1.23.0, uses translated `Loop_*` resources in all eight languages, including candidate columns/assessments, accessibility instructions,
 preview and search status, color/HDR decisions, disk/cancellation errors and CLI
 validation. Sensitivity labels are translated while their selection indexes still
 map to `LoopSensitivity`. Numeric export values, native bounds and candidate IDs

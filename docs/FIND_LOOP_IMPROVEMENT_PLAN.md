@@ -1,5 +1,5 @@
 > Historical Find Loop work preserved at `137311e` (formerly labelled 1.22).
-> Carried into the unpublished 1.23 integration branch on 8 November 2026.
+> Integrated on 8 November 2026 and published in 1.23.0 on 10 November 2026. See [release history](CHANGELOG.md) for subsequent fixes.
 > Installer, version and qualification results below describe the old candidate,
 > not the multilingual 1.22.0 release or acceptance of the new 1.23 build.
 > See [the integration plan](RELEASE_PLAN_1.22_1.23.md) for current status.
