@@ -168,6 +168,7 @@ These models are not stored in the repository and are downloaded on demand into 
 
 - Provider: BRIA AI. Official gated repositories: [RMBG-3.0](https://huggingface.co/briaai/RMBG-3.0) and [Fibo-2.0-edit-turbo](https://huggingface.co/briaai/Fibo-2.0-edit-turbo).
 - Both model cards specify [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) for public weights. Commercial use requires a separate BRIA agreement. Retain the upstream licence, attribution and notices for all downloaded components.
+- Official access forms also require a declaration of intended use and acceptance of BRIA's privacy policy and terms; academic access is restricted to non-commercial research and teaching and is subject to request. See [BRIA terms and policies](https://bria.ai/legal-lobby). A commercial agreement may impose additional obligations; the existing offline adapter has no commercial-contract qualification or attribution agent.
 - FrameShift supplies its own optional adapter and setup instructions. The user manually installs Python, PyTorch, Diffusers and the models, authenticates with Hugging Face and accepts the conditions for both repositories. FrameShift does not bundle, download, mirror or redistribute the weights.
 - The worker uses local files, safetensors and `trust_remote_code=False`. Preflight checks installation completeness; it does not verify a pinned SHA-256 for these manually installed weights.
 - Requires 64-bit Python 3.11/3.12 and NVIDIA CUDA/BF16; BRIA recommends 32 GB or more VRAM. No CPU/DirectML fallback for this mode.
